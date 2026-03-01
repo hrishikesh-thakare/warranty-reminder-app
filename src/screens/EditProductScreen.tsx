@@ -17,7 +17,8 @@ import { Button } from "../components/ui/Button";
 import { CategoryPicker } from "../components/ui/CategoryPicker";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Calendar as CalendarIcon } from "lucide-react-native";
+import * as DocumentPicker from "expo-document-picker";
+import { Camera, Calendar as CalendarIcon, FileText } from "lucide-react-native";
 import { productService } from "../services/productService";
 import { notificationService } from "../services/notificationService";
 import { addMonths, format, parseISO } from "date-fns";
@@ -97,6 +98,44 @@ export const EditProductScreen = ({ navigation, route }: any) => {
       if (type === "invoice") setInvoiceUri(result.assets[0].uri);
       else setWarrantyCardUri(result.assets[0].uri);
     }
+  };
+
+  const handleDocumentPick = async (type: "invoice" | "warranty") => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "image/*"],
+        copyToCacheDirectory: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        if (type === "invoice") setInvoiceUri(result.assets[0].uri);
+        else setWarrantyCardUri(result.assets[0].uri);
+      }
+    } catch (error) {
+      console.error("Document picking error:", error);
+      Alert.alert("Error", "Failed to pick document");
+    }
+  };
+
+  const renderPreview = (uri: string | null) => {
+    if (!uri) return null;
+
+    // Check if it's a PDF based on extension or mime type
+    // DocumentPicker sometimes gives content:// URIs without clear extension, but usually we can check
+    // Supabase storage URLs usually contain `.pdf` before the `?`
+    const uriWithoutQuery = uri.split('?')[0].toLowerCase();
+    const isPDF = uriWithoutQuery.endsWith('.pdf');
+
+    if (isPDF) {
+      return (
+        <View style={styles.pdfPreviewContainer}>
+          <FileText size={40} color={COLORS.primary} />
+          <Text style={styles.pdfPreviewText}>PDF Document Attached</Text>
+        </View>
+      );
+    }
+
+    return <Image source={{ uri }} style={styles.previewImage} />;
   };
 
   const handleSubmit = async () => {
@@ -257,48 +296,57 @@ export const EditProductScreen = ({ navigation, route }: any) => {
         {/* Invoice Section */}
         <View style={styles.imageSection}>
           <Text style={styles.label}>Purchase Invoice</Text>
-          <View style={styles.imageButtons}>
-            <TouchableOpacity
-              style={styles.imageButton}
-              onPress={() => handleImagePick("invoice")}
-            >
-              <Text style={styles.imageButtonText}>Change Invoice</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.imageButton, styles.cameraButton]}
-              onPress={() => handleCamera("invoice")}
-            >
-              <Camera size={20} color={COLORS.white} />
-            </TouchableOpacity>
+          <View style={styles.actionRowContainer}>
+            <View style={styles.imageButtons}>
+              <TouchableOpacity
+                style={styles.imageButton}
+                onPress={() => handleImagePick("invoice")}
+              >
+                <Text style={styles.imageButtonText}>Gallery</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.imageButton}
+                onPress={() => handleDocumentPick("invoice")}
+              >
+                <Text style={styles.imageButtonText}>File/PDF</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.imageButton, styles.cameraButton]}
+                onPress={() => handleCamera("invoice")}
+              >
+                <Camera size={20} color={COLORS.white} />
+              </TouchableOpacity>
+            </View>
           </View>
-          {invoiceUri && (
-            <Image source={{ uri: invoiceUri }} style={styles.previewImage} />
-          )}
+          {renderPreview(invoiceUri)}
         </View>
 
         {/* Warranty Card Section */}
         <View style={styles.imageSection}>
           <Text style={styles.label}>Warranty Card</Text>
-          <View style={styles.imageButtons}>
-            <TouchableOpacity
-              style={styles.imageButton}
-              onPress={() => handleImagePick("warranty")}
-            >
-              <Text style={styles.imageButtonText}>Change Card</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.imageButton, styles.cameraButton]}
-              onPress={() => handleCamera("warranty")}
-            >
-              <Camera size={20} color={COLORS.white} />
-            </TouchableOpacity>
+          <View style={styles.actionRowContainer}>
+            <View style={styles.imageButtons}>
+              <TouchableOpacity
+                style={styles.imageButton}
+                onPress={() => handleImagePick("warranty")}
+              >
+                <Text style={styles.imageButtonText}>Gallery</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.imageButton}
+                onPress={() => handleDocumentPick("warranty")}
+              >
+                <Text style={styles.imageButtonText}>File/PDF</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.imageButton, styles.cameraButton]}
+                onPress={() => handleCamera("warranty")}
+              >
+                <Camera size={20} color={COLORS.white} />
+              </TouchableOpacity>
+            </View>
           </View>
-          {warrantyCardUri && (
-            <Image
-              source={{ uri: warrantyCardUri }}
-              style={styles.previewImage}
-            />
-          )}
+          {renderPreview(warrantyCardUri)}
         </View>
 
         <Button
@@ -343,9 +391,13 @@ const styles = StyleSheet.create({
   imageSection: {
     marginBottom: SPACING.l,
   },
+  actionRowContainer: {
+    marginBottom: SPACING.m,
+  },
   imageButtons: {
     flexDirection: "row",
-    gap: SPACING.m,
+    gap: SPACING.s,
+    marginTop: SPACING.s,
     marginBottom: SPACING.s,
   },
   imageButton: {
@@ -374,7 +426,25 @@ const styles = StyleSheet.create({
     resizeMode: "cover",
     color: COLORS.text,
     marginBottom: SPACING.l,
-    marginTop: SPACING.s,
+    marginTop: SPACING.m,
+  },
+  pdfPreviewContainer: {
+    width: "100%",
+    height: 200,
+    borderRadius: 8,
+    marginTop: SPACING.m,
+    marginBottom: SPACING.l,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  pdfPreviewText: {
+    marginTop: SPACING.m,
+    color: COLORS.text,
+    fontWeight: "bold",
+    fontSize: 16,
   },
   sectionTitle: {
     fontSize: 18,

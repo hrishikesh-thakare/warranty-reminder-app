@@ -5,17 +5,20 @@ import {
   StyleSheet,
   ActivityIndicator,
   TouchableOpacityProps,
+  View,
 } from "react-native";
 import { COLORS, SPACING } from "../../constants/theme";
 
 interface ButtonProps extends TouchableOpacityProps {
-  title: string;
+  title?: string;
+  icon?: React.ReactNode;
   variant?: "primary" | "secondary" | "outline" | "danger";
   loading?: boolean;
 }
 
 export const Button = ({
   title,
+  icon,
   variant = "primary",
   loading,
   style,
@@ -57,7 +60,10 @@ export const Button = ({
       {loading ? (
         <ActivityIndicator color={getTextColor()} />
       ) : (
-        <Text style={[styles.text, { color: getTextColor() }]}>{title}</Text>
+        <View style={styles.contentRow}>
+          {icon && <View style={title ? styles.iconWithText : null}>{icon}</View>}
+          {title && <Text style={[styles.text, { color: getTextColor() }]}>{title}</Text>}
+        </View>
       )}
     </TouchableOpacity>
   );
@@ -69,6 +75,14 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
+  },
+  contentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconWithText: {
+    marginRight: SPACING.s,
   },
   outline: {
     borderWidth: 1,

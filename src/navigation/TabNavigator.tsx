@@ -2,9 +2,11 @@ import React from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DashboardScreen } from "../screens/DashboardScreen";
 import { AddProductScreen } from "../screens/AddProductScreen";
+import { ServiceDirectoryScreen } from "../screens/ServiceDirectoryScreen";
 import { DigiLockerScreen } from "../screens/DigiLockerScreen";
 import { ProfileScreen } from "../screens/ProfileScreen";
-import { Home, PlusCircle, User, Lock } from "lucide-react-native";
+import { FamilyDashboardScreen } from "../screens/FamilyDashboardScreen";
+import { Home, PlusCircle, User, Lock, Globe, Users } from "lucide-react-native";
 import { COLORS } from "../constants/theme";
 
 const Tab = createBottomTabNavigator();
@@ -45,6 +47,14 @@ export const TabNavigator = () => {
         options={{
           tabBarLabel: "Locker",
           tabBarIcon: ({ color, size }) => <Lock color={color} size={size} />,
+        }}
+      />
+      <Tab.Screen
+        name="Support"
+        component={ServiceDirectoryScreen}
+        options={{
+          tabBarLabel: "Support",
+          tabBarIcon: ({ color, size }) => <Globe color={color} size={size} />,
         }}
       />
       <Tab.Screen

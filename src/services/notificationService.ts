@@ -118,6 +118,19 @@ export const notificationService = {
     await Notifications.cancelAllScheduledNotificationsAsync();
   },
 
+  cancelProductNotifications: async (productId: string) => {
+    const allScheduled =
+      await Notifications.getAllScheduledNotificationsAsync();
+    const existing = allScheduled.filter(
+      (n) => n.content.data?.productId === productId,
+    );
+    for (const notification of existing) {
+      await Notifications.cancelScheduledNotificationAsync(
+        notification.identifier,
+      );
+    }
+  },
+
   sendTestNotification: async () => {
     await Notifications.scheduleNotificationAsync({
       content: {

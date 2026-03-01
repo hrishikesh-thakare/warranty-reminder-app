@@ -15,11 +15,14 @@ import {
 } from "react-native";
 import { Product, ServiceContact } from "../types";
 import { productService } from "../services/productService";
+import { notificationService } from "../services/notificationService";
 import { COLORS, SPACING } from "../constants/theme";
 import { differenceInDays, parseISO, format } from "date-fns";
 import { useFocusEffect } from "@react-navigation/native";
 import { Button } from "../components/ui/Button";
 import { Phone, Globe, Trash2, Edit, MapPin } from "lucide-react-native";
+import { supabase } from "../services/supabase";
+import { familyService } from "../services/familyService";
 
 export const ProductDetailScreen = ({ route, navigation }: any) => {
   const { productId } = route.params;
@@ -28,27 +31,46 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
   >(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [canModify, setCanModify] = useState(false);
 
   useEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <TouchableOpacity
-          onPress={() => navigation.navigate("EditProduct", { productId })}
-        >
-          <Text
-            style={{ color: COLORS.primary, fontWeight: "600", fontSize: 16 }}
+    if (canModify) {
+      navigation.setOptions({
+        headerRight: () => (
+          <TouchableOpacity
+            onPress={() => navigation.navigate("EditProduct", { productId })}
           >
-            Edit
-          </Text>
-        </TouchableOpacity>
-      ),
-    });
-  }, [navigation, productId]);
+            <Text
+              style={{ color: COLORS.primary, fontWeight: "600", fontSize: 16 }}
+            >
+              Edit
+            </Text>
+          </TouchableOpacity>
+        ),
+      });
+    } else {
+      navigation.setOptions({ headerRight: () => null });
+    }
+  }, [navigation, productId, canModify]);
 
   const loadProduct = async () => {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
       const data = await productService.getProductById(productId);
       setProduct(data);
+
+      if (user) {
+        // Check if user is the owner
+        if (data.user_id === user.id) {
+          setCanModify(true);
+        } else {
+          // Check if user is a family admin
+          const myFamily = await familyService.getMyFamily();
+          if (myFamily && myFamily.current_user_role === 'admin') {
+            setCanModify(true);
+          }
+        }
+      }
     } catch (error) {
       Alert.alert("Error", "Failed to load product details");
     } finally {
@@ -74,10 +96,29 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
           style: "destructive",
           onPress: async () => {
             try {
+              // 1. Cancel notifications first (this is where the error likely occurs)
+              try {
+                await notificationService.cancelProductNotifications(productId);
+              } catch (notifyError) {
+                console.warn("Failed to cancel notifications:", notifyError);
+              }
+
+              // 2. Delete product from Supabase
               await productService.deleteProduct(productId);
-              navigation.navigate("Dashboard");
-            } catch (error) {
-              Alert.alert("Error", "Failed to delete product");
+
+              // 3. Redirect to MainApp -> Dashboard with message
+              navigation.navigate("MainApp", {
+                screen: "Dashboard",
+                params: {
+                  message: `Product "${product?.name || "Item"}" deleted`,
+                },
+              });
+            } catch (error: any) {
+              console.error("Delete error:", error);
+              Alert.alert(
+                "Error",
+                error.message || "Failed to delete product. Please try again.",
+              );
             }
           },
         },
@@ -247,28 +288,30 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
             (!contact.phone?.trim() &&
               !contact.website?.trim() &&
               !contact.address?.trim())) && (
-            <Text
-              style={[
-                styles.value,
-                {
-                  color: COLORS.textSecondary,
-                  fontStyle: "italic",
-                  marginTop: 10,
-                },
-              ]}
-            >
-              No contact details available for this product.
-            </Text>
-          )}
+              <Text
+                style={[
+                  styles.value,
+                  {
+                    color: COLORS.textSecondary,
+                    fontStyle: "italic",
+                    marginTop: 10,
+                  },
+                ]}
+              >
+                No contact details available for this product.
+              </Text>
+            )}
         </View>
       </View>
 
-      <Button
-        title="Delete Product"
-        variant="danger"
-        onPress={handleDelete}
-        style={{ marginTop: 10, marginBottom: 30 }}
-      />
+      {canModify && (
+        <Button
+          title="Delete Product"
+          variant="danger"
+          onPress={handleDelete}
+          style={{ marginTop: 10, marginBottom: 30 }}
+        />
+      )}
     </ScrollView>
   );
 };

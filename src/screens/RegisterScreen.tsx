@@ -18,17 +18,18 @@ export const RegisterScreen = ({ navigation }: any) => {
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
       });
 
       if (error) {
         Alert.alert("Registration Failed", error.message);
-      } else {
-        Alert.alert("Success", "Registration successful! Please login.");
+      } else if (!data.session) {
+        Alert.alert("Success", "Registration successful! Please check your email to login.");
         navigation.goBack();
       }
+      // If data.session exists, AppNavigator will automatically redirect on auth state change.
     } catch (error: any) {
       Alert.alert("Error", error.message || "An unexpected error occurred");
     } finally {

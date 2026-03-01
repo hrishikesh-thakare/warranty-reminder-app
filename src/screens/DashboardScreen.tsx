@@ -3,7 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
-  FlatList,
+  SectionList,
   ActivityIndicator,
   TextInput,
   TouchableOpacity,
@@ -17,14 +17,24 @@ import { productService } from "../services/productService";
 import { Product } from "../types";
 import { useFocusEffect } from "@react-navigation/native";
 import { Button } from "../components/ui/Button";
-import { Search, X } from "lucide-react-native";
+import { Search, X, CheckCircle, ChevronDown, ChevronUp } from "lucide-react-native";
+import { Snackbar } from "../components/ui/Snackbar";
 
-export const DashboardScreen = ({ navigation }: any) => {
+export const DashboardScreen = ({ navigation, route }: any) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+
+  const toggleSection = (title: string) => {
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [title]: !prev[title],
+    }));
+  };
 
   const loadProducts = async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -47,7 +57,14 @@ export const DashboardScreen = ({ navigation }: any) => {
   useFocusEffect(
     useCallback(() => {
       loadProducts();
-    }, []),
+
+      // Check for messages from navigation
+      if (route.params?.message) {
+        setSnackbarMessage(route.params.message);
+        // Clear message from route params so it doesn't show again on focus
+        navigation.setParams({ message: undefined });
+      }
+    }, [route.params?.message]),
   );
 
   const categories = useMemo(() => {
@@ -68,6 +85,42 @@ export const DashboardScreen = ({ navigation }: any) => {
       return matchesSearch && matchesCategory;
     });
   }, [products, searchQuery, selectedCategory]);
+
+  const groupedProducts = useMemo(() => {
+    const myWarranties = filteredProducts.filter((p) => !p.added_by_email);
+    const sharedWarranties = filteredProducts.filter((p) => p.added_by_email);
+
+    const sections = [];
+
+    if (myWarranties.length > 0) {
+      sections.push({
+        title: "My Warranties",
+        data: collapsedSections["My Warranties"] ? [] : myWarranties,
+      });
+    }
+
+    const sharedGroups = sharedWarranties.reduce(
+      (acc, product) => {
+        const email = product.added_by_email as string;
+        if (!acc[email]) {
+          acc[email] = [];
+        }
+        acc[email].push(product);
+        return acc;
+      },
+      {} as Record<string, Product[]>,
+    );
+
+    Object.entries(sharedGroups).forEach(([email, data]) => {
+      const title = `Added by ${email}`;
+      sections.push({
+        title,
+        data: collapsedSections[title] ? [] : data,
+      });
+    });
+
+    return sections;
+  }, [filteredProducts, collapsedSections]);
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
@@ -144,8 +197,8 @@ export const DashboardScreen = ({ navigation }: any) => {
           <ActivityIndicator size="large" color={COLORS.primary} />
         </View>
       ) : (
-        <FlatList
-          data={filteredProducts}
+        <SectionList
+          sections={groupedProducts}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
             <ProductCard
@@ -154,6 +207,20 @@ export const DashboardScreen = ({ navigation }: any) => {
                 navigation.navigate("ProductDetail", { productId: item.id })
               }
             />
+          )}
+          renderSectionHeader={({ section: { title } }) => (
+            <TouchableOpacity
+              style={styles.sectionHeaderContainer}
+              onPress={() => toggleSection(title)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.sectionHeader}>{title}</Text>
+              {collapsedSections[title] ? (
+                <ChevronUp size={20} color={COLORS.text} />
+              ) : (
+                <ChevronDown size={20} color={COLORS.text} />
+              )}
+            </TouchableOpacity>
           )}
           contentContainerStyle={styles.list}
           refreshControl={
@@ -187,6 +254,10 @@ export const DashboardScreen = ({ navigation }: any) => {
           }
         />
       )}
+      <Snackbar
+        message={snackbarMessage}
+        onHide={() => setSnackbarMessage(null)}
+      />
     </SafeAreaView>
   );
 };
@@ -255,12 +326,28 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: SPACING.m,
-    paddingTop: SPACING.s,
+    paddingTop: 0,
+    flexGrow: 1,
   },
   centered: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+  },
+  sectionHeaderContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: COLORS.background,
+    paddingVertical: 8,
+    marginTop: SPACING.m,
+    marginBottom: SPACING.s,
+    paddingHorizontal: 4,
+  },
+  sectionHeader: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: COLORS.text,
   },
   emptyContainer: {
     alignItems: "center",

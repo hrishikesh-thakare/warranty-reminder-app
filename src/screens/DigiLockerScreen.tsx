@@ -3,7 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
-  FlatList,
+  SectionList,
   Image,
   TouchableOpacity,
   Alert,
@@ -18,8 +18,11 @@ import {
 import { COLORS, SPACING } from "../constants/theme";
 import { productService } from "../services/productService";
 import { Product } from "../types";
-import { Lock, FileText, X, ArrowUpDown } from "lucide-react-native";
+import { Lock, FileText, X, ArrowUpDown, ChevronDown, ChevronUp, Download } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as FileSystem from "expo-file-system/legacy";
+import * as MediaLibrary from "expo-media-library";
+import * as Sharing from "expo-sharing";
 
 export const DigiLockerScreen = ({ navigation }: any) => {
   const [products, setProducts] = useState<Product[]>([]);
@@ -35,6 +38,15 @@ export const DigiLockerScreen = ({ navigation }: any) => {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc"); // desc = newest first
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  const toggleSection = (title: string) => {
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [title]: !prev[title],
+    }));
+  };
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
@@ -81,6 +93,42 @@ export const DigiLockerScreen = ({ navigation }: any) => {
     }
   };
 
+  const handleDownload = async (url: string, prefix: string) => {
+    try {
+      setDownloading(url);
+
+      const { status } = await MediaLibrary.requestPermissionsAsync(true);
+      if (status !== 'granted') {
+        Alert.alert("Permission Required", "We need access to your device storage to download files.");
+        return;
+      }
+
+      const fileExt = url.split('.').pop()?.split('?')[0] || 'jpg';
+      const filename = `${prefix.replace(/\s+/g, '_')}_${Date.now()}.${fileExt}`;
+      const fileUri = `${FileSystem.documentDirectory}${filename}`;
+
+      const { uri } = await FileSystem.downloadAsync(url, fileUri);
+
+      const isPDF = fileExt.toLowerCase() === 'pdf';
+      if (isPDF) {
+        const isAvailable = await Sharing.isAvailableAsync();
+        if (isAvailable) {
+          await Sharing.shareAsync(uri);
+        } else {
+          Alert.alert("Error", "Sharing/Saving is not available on this device.");
+        }
+      } else {
+        await MediaLibrary.saveToLibraryAsync(uri);
+        Alert.alert("Success", "Document downloaded to your gallery!");
+      }
+    } catch (error) {
+      console.error(error);
+      Alert.alert("Error", "Failed to download the document.");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   const categories = useMemo(() => {
     const allCategories = products
       .map((p) => p.category)
@@ -106,27 +154,76 @@ export const DigiLockerScreen = ({ navigation }: any) => {
     return result;
   }, [products, selectedCategory, sortOrder]);
 
-  const renderItem = ({ item }: { item: Product }) => (
-    <TouchableOpacity
-      style={styles.gridItem}
-      onPress={() => setSelectedProduct(item)}
-    >
-      <View style={styles.iconContainer}>
-        <FileText size={32} color={COLORS.primary} />
-      </View>
-      <Text style={styles.itemName} numberOfLines={1}>
-        {item.name}
-      </Text>
-      <Text style={styles.itemDate}>
-        {new Date(item.purchase_date).toLocaleDateString()}
-      </Text>
-      <View style={styles.docsCount}>
-        <Text style={styles.docsCountText}>
-          {[item.invoice_url, item.warranty_card_url].filter(Boolean).length}{" "}
-          Doc(s)
-        </Text>
-      </View>
-    </TouchableOpacity>
+  const groupedProducts = useMemo(() => {
+    const chunkArray = (arr: Product[], size: number) => {
+      const chunks = [];
+      for (let i = 0; i < arr.length; i += size) {
+        chunks.push(arr.slice(i, i + size));
+      }
+      return chunks;
+    };
+
+    const myDocs = filteredAndSortedProducts.filter((p) => !p.added_by_email);
+    const sharedDocs = filteredAndSortedProducts.filter((p) => p.added_by_email);
+
+    const sections = [];
+
+    if (myDocs.length > 0) {
+      sections.push({
+        title: "My Documents",
+        data: collapsedSections["My Documents"] ? [] : chunkArray(myDocs, 2),
+      });
+    }
+
+    const sharedGroups = sharedDocs.reduce(
+      (acc, product) => {
+        const email = product.added_by_email as string;
+        if (!acc[email]) acc[email] = [];
+        acc[email].push(product);
+        return acc;
+      },
+      {} as Record<string, Product[]>,
+    );
+
+    Object.entries(sharedGroups).forEach(([email, data]) => {
+      const title = `Added by ${email}`;
+      sections.push({
+        title,
+        data: collapsedSections[title] ? [] : chunkArray(data, 2),
+      });
+    });
+
+    return sections;
+  }, [filteredAndSortedProducts, collapsedSections]);
+
+  const renderItem = ({ item: row }: { item: Product[] }) => (
+    <View style={styles.gridRow}>
+      {row.map((item) => (
+        <TouchableOpacity
+          key={item.id}
+          style={styles.gridItem}
+          onPress={() => setSelectedProduct(item)}
+        >
+          <View style={styles.iconContainer}>
+            <FileText size={32} color={COLORS.primary} />
+          </View>
+          <Text style={styles.itemName} numberOfLines={1}>
+            {item.name}
+          </Text>
+          <Text style={styles.itemDate}>
+            {new Date(item.purchase_date).toLocaleDateString()}
+          </Text>
+          <View style={styles.docsCount}>
+            <Text style={styles.docsCountText}>
+              {[item.invoice_url, item.warranty_card_url].filter(Boolean).length}{" "}
+              Doc(s)
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ))}
+      {/* Add an empty placeholder to keep the left-aligned grid if the row only has 1 item */}
+      {row.length === 1 && <View style={[styles.gridItem, { opacity: 0 }]} pointerEvents="none" />}
+    </View>
   );
 
   if (loading && products.length === 0) {
@@ -203,6 +300,28 @@ export const DigiLockerScreen = ({ navigation }: any) => {
   }
 
   // UNLOCKED STATE UI
+  const renderDocumentPreview = (url: string | undefined | null) => {
+    if (!url) return null;
+    const isPDF = url.split('?')[0].toLowerCase().endsWith('.pdf');
+
+    if (isPDF) {
+      return (
+        <View style={styles.pdfPreviewContainer}>
+          <FileText size={64} color={COLORS.primary} />
+          <Text style={styles.pdfPreviewText}>PDF Document Attached</Text>
+        </View>
+      );
+    }
+
+    return (
+      <Image
+        source={{ uri: url }}
+        style={styles.fullImage}
+        resizeMode="contain"
+      />
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.header}>
@@ -211,7 +330,7 @@ export const DigiLockerScreen = ({ navigation }: any) => {
           style={styles.lockButton}
           onPress={() => setIsCentralLocked(true)}
         >
-          <Lock size={20} color={COLORS.text} />
+          <Lock size={20} color={COLORS.primary} />
         </TouchableOpacity>
       </View>
 
@@ -290,11 +409,24 @@ export const DigiLockerScreen = ({ navigation }: any) => {
           )}
         </View>
       ) : (
-        <FlatList
-          data={filteredAndSortedProducts}
+        <SectionList
+          sections={groupedProducts}
           renderItem={renderItem}
-          keyExtractor={(item) => item.id}
-          numColumns={2}
+          renderSectionHeader={({ section: { title } }) => (
+            <TouchableOpacity
+              style={styles.sectionHeaderContainer}
+              onPress={() => toggleSection(title)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.sectionHeader}>{title}</Text>
+              {collapsedSections[title] ? (
+                <ChevronUp size={20} color={COLORS.text} />
+              ) : (
+                <ChevronDown size={20} color={COLORS.text} />
+              )}
+            </TouchableOpacity>
+          )}
+          keyExtractor={(item, index) => `row-${index}-${item[0].id}`}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl
@@ -333,23 +465,41 @@ export const DigiLockerScreen = ({ navigation }: any) => {
             <ScrollView showsVerticalScrollIndicator={false}>
               {selectedProduct?.invoice_url && (
                 <View style={styles.documentItem}>
-                  <Text style={styles.documentLabel}>Invoice / Receipt</Text>
-                  <Image
-                    source={{ uri: selectedProduct.invoice_url }}
-                    style={styles.fullImage}
-                    resizeMode="contain"
-                  />
+                  <View style={styles.documentHeaderRow}>
+                    <Text style={styles.documentLabel}>Invoice / Receipt</Text>
+                    <TouchableOpacity
+                      style={styles.downloadButton}
+                      onPress={() => handleDownload(selectedProduct.invoice_url!, `${selectedProduct.name}_Invoice`)}
+                      disabled={downloading === selectedProduct.invoice_url}
+                    >
+                      {downloading === selectedProduct.invoice_url ? (
+                        <ActivityIndicator size="small" color={COLORS.primary} />
+                      ) : (
+                        <Download size={20} color={COLORS.primary} />
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                  {renderDocumentPreview(selectedProduct.invoice_url)}
                 </View>
               )}
 
               {selectedProduct?.warranty_card_url && (
                 <View style={styles.documentItem}>
-                  <Text style={styles.documentLabel}>Warranty Card</Text>
-                  <Image
-                    source={{ uri: selectedProduct.warranty_card_url }}
-                    style={styles.fullImage}
-                    resizeMode="contain"
-                  />
+                  <View style={styles.documentHeaderRow}>
+                    <Text style={styles.documentLabel}>Warranty Card</Text>
+                    <TouchableOpacity
+                      style={styles.downloadButton}
+                      onPress={() => handleDownload(selectedProduct.warranty_card_url!, `${selectedProduct.name}_WarrantyCard`)}
+                      disabled={downloading === selectedProduct.warranty_card_url}
+                    >
+                      {downloading === selectedProduct.warranty_card_url ? (
+                        <ActivityIndicator size="small" color={COLORS.primary} />
+                      ) : (
+                        <Download size={20} color={COLORS.primary} />
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                  {renderDocumentPreview(selectedProduct.warranty_card_url)}
                 </View>
               )}
             </ScrollView>
@@ -490,27 +640,50 @@ const styles = StyleSheet.create({
   listContent: {
     padding: SPACING.m,
     paddingTop: 8,
+    flexGrow: 1,
+  },
+  sectionHeaderContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: COLORS.background,
+    paddingVertical: 8,
+    marginTop: SPACING.m,
+    marginBottom: SPACING.s,
+    paddingHorizontal: 4,
+  },
+  sectionHeader: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: COLORS.text,
+  },
+  gridRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: SPACING.s,
   },
   gridItem: {
     flex: 1,
     backgroundColor: COLORS.card,
-    margin: SPACING.s,
+    marginHorizontal: 4,
     padding: SPACING.m,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    height: 140,
+    height: 160,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   iconContainer: {
     marginBottom: SPACING.m,
-    padding: 12,
+    padding: 16,
     backgroundColor: COLORS.background,
-    borderRadius: 50,
+    borderRadius: 16,
   },
   docsCount: {
     backgroundColor: COLORS.background,
@@ -538,14 +711,44 @@ const styles = StyleSheet.create({
   documentItem: {
     marginBottom: SPACING.l,
   },
+  documentHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: SPACING.s,
+    backgroundColor: COLORS.background,
+    borderRadius: 8,
+    paddingRight: SPACING.s,
+  },
   documentLabel: {
+    flex: 1,
     fontSize: 16,
     fontWeight: "600",
     color: COLORS.text,
-    marginBottom: SPACING.s,
-    backgroundColor: COLORS.background,
-    padding: 8,
-    borderRadius: 4,
+    padding: SPACING.m,
+  },
+  downloadButton: {
+    padding: SPACING.s,
+    backgroundColor: COLORS.card,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pdfPreviewContainer: {
+    width: "100%",
+    height: 300,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 8,
+  },
+  pdfPreviewText: {
+    marginTop: SPACING.m,
+    color: COLORS.text,
+    fontWeight: "bold",
+    fontSize: 16,
   },
   emptyState: {
     flex: 1,

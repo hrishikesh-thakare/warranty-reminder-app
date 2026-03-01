@@ -13,6 +13,7 @@ export interface Product {
   status?: "active" | "expiring_soon" | "expired";
   claim_filed?: boolean;
   created_at?: string;
+  added_by_email?: string;
 }
 
 export interface ServiceContact {

@@ -25,6 +25,8 @@ export const LoginScreen = ({ navigation }: any) => {
 
       if (error) {
         Alert.alert("Login Failed", error.message);
+      } else {
+        Alert.alert("Success", "Successfully logged in!");
       }
       // Success is handled by onAuthStateChange in AppNavigator
     } catch (error: any) {
@@ -64,7 +66,7 @@ export const LoginScreen = ({ navigation }: any) => {
 
         <Button
           title="Create Account"
-          onPress={() => navigation.navigate("Register")}
+          onPress={() => navigation.navigate("AuthRegister")}
           variant="outline"
           style={styles.secondaryButton}
         />

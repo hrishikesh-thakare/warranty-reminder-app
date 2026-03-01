@@ -3,35 +3,70 @@ import {
   View,
   Text,
   StyleSheet,
-  FlatList,
+  SectionList,
   TouchableOpacity,
   Linking,
   ActivityIndicator,
   RefreshControl,
+  Platform,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../services/supabase";
 import { ServiceContact } from "../types";
 import { COLORS, SPACING } from "../constants/theme";
-import { Phone, Globe } from "lucide-react-native";
+import { Phone, Globe, MapPin, ChevronDown, ChevronUp } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
 export const ServiceDirectoryScreen = () => {
   const [contacts, setContacts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+
+  const toggleSection = (title: string) => {
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [title]: !prev[title],
+    }));
+  };
 
   const loadContacts = async (showLoading = true) => {
     if (showLoading) setLoading(true);
     try {
-      // Join with products to get product name
+      const { data: { user } } = await supabase.auth.getUser();
+      // Join with products to get product name and user_id
       const { data, error } = await supabase.from("service_contacts").select(`
           *,
-          products (name, brand)
+          products (name, brand, user_id)
         `);
 
       if (error) throw error;
-      setContacts(data || []);
+
+      const filteredData = (data || []).filter(item =>
+        (item.phone && item.phone.trim().length > 0) ||
+        (item.website && item.website.trim().length > 0) ||
+        (item.address && item.address.trim().length > 0)
+      );
+
+      const contactsWithEmails = await Promise.all(
+        filteredData.map(async (item) => {
+          const product = item.products;
+          if (!product || !user) return { ...item, added_by_email: "Family Member" };
+
+          if (product.user_id === user.id) {
+            return item; // My document
+          }
+
+          const { data: emailData, error: emailError } = await supabase
+            .rpc('get_user_email', { target_user_id: product.user_id });
+
+          const added_by_email = (emailError || !emailData) ? "Family Member" : emailData;
+          return { ...item, added_by_email };
+        })
+      );
+
+      setContacts(contactsWithEmails);
     } catch (error) {
       console.error(error);
     } finally {
@@ -51,12 +86,58 @@ export const ServiceDirectoryScreen = () => {
     }, []),
   );
 
+  const groupedContacts = React.useMemo(() => {
+    const myContacts = contacts.filter((p) => !p.added_by_email);
+    const sharedContacts = contacts.filter((p) => p.added_by_email);
+
+    const sections = [];
+
+    if (myContacts.length > 0) {
+      sections.push({
+        title: "My Service Contacts",
+        data: collapsedSections["My Service Contacts"] ? [] : myContacts,
+      });
+    }
+
+    const sharedGroups = sharedContacts.reduce(
+      (acc, contact) => {
+        const email = contact.added_by_email as string;
+        if (!acc[email]) acc[email] = [];
+        acc[email].push(contact);
+        return acc;
+      },
+      {} as Record<string, any[]>,
+    );
+
+    Object.entries(sharedGroups).forEach(([email, data]) => {
+      const title = `Added by ${email}`;
+      sections.push({
+        title,
+        data: collapsedSections[title] ? [] : data,
+      });
+    });
+
+    return sections;
+  }, [contacts, collapsedSections]);
+
   const openLink = (url: string) => {
     Linking.openURL(url.startsWith("http") ? url : `https://${url}`);
   };
 
   const callPhone = (phone: string) => {
     Linking.openURL(`tel:${phone}`);
+  };
+
+  const openMap = (address: string) => {
+    const url = Platform.select({
+      ios: `maps:0,0?q=${address}`,
+      android: `geo:0,0?q=${address}`,
+    });
+    if (url) {
+      Linking.openURL(url).catch(() =>
+        Alert.alert("Error", "Could not open maps"),
+      );
+    }
   };
 
   const renderItem = ({ item }: { item: any }) => (
@@ -85,6 +166,17 @@ export const ServiceDirectoryScreen = () => {
             <Text style={styles.actionText}>Visit Site</Text>
           </TouchableOpacity>
         )}
+        {item.address && (
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={() => {
+              if (item.address) openMap(item.address);
+            }}
+          >
+            <MapPin size={18} color={COLORS.primary} />
+            <Text style={styles.actionText}>Location</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -100,10 +192,24 @@ export const ServiceDirectoryScreen = () => {
           <ActivityIndicator size="large" color={COLORS.primary} />
         </View>
       ) : (
-        <FlatList
-          data={contacts}
+        <SectionList
+          sections={groupedContacts}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          renderSectionHeader={({ section: { title } }) => (
+            <TouchableOpacity
+              style={styles.sectionHeaderContainer}
+              onPress={() => toggleSection(title)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.sectionHeader}>{title}</Text>
+              {collapsedSections[title] ? (
+                <ChevronUp size={20} color={COLORS.text} />
+              ) : (
+                <ChevronDown size={20} color={COLORS.text} />
+              )}
+            </TouchableOpacity>
+          )}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl
@@ -141,6 +247,21 @@ const styles = StyleSheet.create({
   list: {
     padding: SPACING.m,
   },
+  sectionHeaderContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: COLORS.background,
+    paddingVertical: 8,
+    marginTop: SPACING.m,
+    marginBottom: SPACING.s,
+    paddingHorizontal: 4,
+  },
+  sectionHeader: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: COLORS.text,
+  },
   centered: {
     flex: 1,
     justifyContent: "center",
@@ -170,15 +291,17 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: "row",
-    gap: SPACING.m,
+    flexWrap: "wrap",
+    gap: 8,
   },
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.background,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
     borderRadius: 8,
+    minWidth: 80,
   },
   actionText: {
     marginLeft: 8,
