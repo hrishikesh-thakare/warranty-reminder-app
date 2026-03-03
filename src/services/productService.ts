@@ -1,161 +1,182 @@
-import { supabase } from "./supabase";
+import { db, storage, auth } from "./firebase";
+import {
+  collection,
+  addDoc,
+  getDocs,
+  getDoc,
+  doc,
+  query,
+  where,
+  orderBy,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp
+} from "firebase/firestore";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { Platform } from "react-native";
 import { Product, ServiceContact } from "../types";
-import * as FileSystem from "expo-file-system/legacy";
 
 export const productService = {
   getProducts: async () => {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = auth.currentUser;
     if (!user) throw new Error("No authenticated user");
 
-    const { data, error } = await supabase
-      .from("products")
-      .select("*")
-      .order("created_at", { ascending: false });
+    // Get user's family_id first
+    const userDoc = await getDoc(doc(db, "users", user.uid));
+    const familyId = userDoc.exists() ? userDoc.data().family_id : null;
 
-    if (error) {
-      throw error;
+    let q;
+    if (familyId) {
+      // If in a family, get all products for that family
+      q = query(
+        collection(db, "products"),
+        where("family_id", "==", familyId),
+        orderBy("created_at", "desc")
+      );
+    } else {
+      // Otherwise just get own products
+      q = query(
+        collection(db, "products"),
+        where("user_id", "==", user.uid),
+        orderBy("created_at", "desc")
+      );
     }
 
-    // Append added_by_email for products that belong to other family members
-    const productsWithEmails = await Promise.all(
-      data.map(async (product) => {
-        // If it's the current user's product, no need to show "Added by"
-        if (product.user_id === user.id) {
-          return product;
-        }
+    const querySnapshot = await getDocs(q);
+    const products = querySnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    })) as Product[];
 
-        const { data: emailData, error: emailError } = await supabase
-          .rpc('get_user_email', { target_user_id: product.user_id });
-
-        console.log(`Email check for ${product.id} / ${product.user_id}:`, { emailData, emailError });
-
-        const added_by_email = (emailError || !emailData) ? "Family Member" : emailData;
-        return { ...product, added_by_email };
-      })
-    );
-
-    return productsWithEmails as (Product & { added_by_email?: string })[];
+    return products;
   },
 
   getProductById: async (id: string) => {
-    const { data, error } = await supabase
-      .from("products")
-      .select(
-        `
-        *,
-        service_contacts (*)
-      `,
-      )
-      .eq("id", id)
-      .single();
+    const productDoc = await getDoc(doc(db, "products", id));
+    if (!productDoc.exists()) throw new Error("Product not found");
 
-    if (error) {
-      throw error;
-    }
+    const product = { id: productDoc.id, ...productDoc.data() } as Product;
 
-    return data as Product & { service_contacts?: ServiceContact[] };
+    // Get service contacts
+    const q = query(
+      collection(db, "service_contacts"),
+      where("product_id", "==", id)
+    );
+    const contactSnapshot = await getDocs(q);
+    const service_contacts = contactSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    })) as ServiceContact[];
+
+    return { ...product, service_contacts };
   },
 
   addProduct: async (
-    product: Omit<Product, "id" | "created_at" | "user_id">,
+    product: Omit<Product, "id" | "created_at" | "user_id" | "family_id" | "added_by_email">,
     contact?: { phone?: string; website?: string; address?: string },
   ) => {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = auth.currentUser;
     if (!user) throw new Error("No authenticated user");
 
-    // 1. Insert Product (using actual User ID)
-    const { data: productData, error: productError } = await supabase
-      .from("products")
-      .insert([
-        {
-          ...product,
-          user_id: user.id,
-        },
-      ])
-      .select()
-      .single();
+    // Get user's family_id
+    const userDoc = await getDoc(doc(db, "users", user.uid));
+    const familyId = userDoc.exists() ? userDoc.data().family_id : null;
 
-    if (productError) {
-      throw productError;
-    }
+    const productData = {
+      ...product,
+      user_id: user.uid,
+      family_id: familyId,
+      added_by_email: user.email,
+      created_at: new Date().toISOString()
+    };
 
-    // 2. Insert Service Contact if provided
+    const docRef = await addDoc(collection(db, "products"), productData);
+    const newProduct = { id: docRef.id, ...productData } as Product;
+
     if (contact && (contact.phone || contact.website || contact.address)) {
-      const { error: contactError } = await supabase
-        .from("service_contacts")
-        .insert([
-          {
-            product_id: productData.id,
-            manufacturer: product.brand, // Default manufacturer to brand
-            phone: contact.phone,
-            website: contact.website,
-            address: contact.address,
-          },
-        ]);
-
-      if (contactError) {
-        console.error("Error saving contact:", contactError);
-        // Don't throw, product was saved
-      }
+      await addDoc(collection(db, "service_contacts"), {
+        product_id: docRef.id,
+        manufacturer: product.brand,
+        phone: contact.phone,
+        website: contact.website,
+        address: contact.address,
+      });
     }
 
-    return productData as Product;
+    return newProduct;
   },
 
-  uploadImage: async (uri: string, bucket: "invoices" | "warranties") => {
+  uploadImage: async (uri: string, folder: string) => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("No authenticated user");
+      const user = auth.currentUser;
+      if (!user) throw new Error("Not authenticated");
 
-      const fileExt = uri.split(".").pop();
-      // Use user ID for file path for organization and security
-      const fileName = `${user.id}/${Date.now()}.${fileExt}`;
-      const filePath = `${fileName}`;
+      const cloudName = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
+      const uploadPreset = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
-      let contentType = `image/${fileExt}`;
-      if (fileExt?.toLowerCase() === "pdf") {
-        contentType = "application/pdf";
+      if (!cloudName || !uploadPreset) {
+        throw new Error("Cloudinary configuration missing");
       }
 
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("No active session");
+      // Create form data for upload
+      const formData = new FormData();
 
-      const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
-      const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "";
+      const fileName = uri.split("/").pop();
+      const match = /\.(\w+)$/.exec(fileName || "");
 
-      const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${filePath}`;
+      // Use 'image' for PDFs as Cloudinary treats them as images for processing
+      const isPDF = uri.toLowerCase().endsWith('.pdf');
+      const type = isPDF ? 'application/pdf' : (match ? `image/${match[1]}` : 'image/jpeg');
 
-      const result = await FileSystem.uploadAsync(uploadUrl, uri, {
-        httpMethod: 'POST',
-        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          apikey: supabaseAnonKey,
-          "Content-Type": contentType,
-        },
+      // @ts-ignore - React Native FormData requires this special object
+      formData.append("file", {
+        uri: uri,
+        name: fileName || "upload",
+        type: type,
       });
 
-      if (result.status < 200 || result.status >= 300) {
-        throw new Error(`Upload failed with status: ${result.status} - ${result.body}`);
+      formData.append("upload_preset", uploadPreset);
+      formData.append("folder", `warranty_app/${user.uid}/${folder}`);
+
+      console.log(`[DEBUG] Cloudinary upload - uri: ${uri}, type: ${type}`);
+
+      const response = await fetch(
+        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.warn("[DEBUG] Cloudinary error response:", response.status, errorText);
+        throw new Error(`Cloudinary upload failed with status ${response.status}`);
       }
 
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from(bucket).getPublicUrl(filePath);
+      const data = await response.json();
 
-      return publicUrl;
-    } catch (error) {
-      console.error("Error uploading image:", error);
-      throw error;
+      if (data.error) {
+        throw new Error(data.error.message);
+      }
+
+      console.log("[DEBUG] Cloudinary upload success:", data.secure_url);
+      return data.secure_url;
+    } catch (error: any) {
+      console.warn("[DEBUG] Cloudinary upload exception:", error.message);
+      // Return "UPLOAD_FAILED" but don't crash, so product can still be saved
+      return "UPLOAD_FAILED";
     }
   },
 
   deleteProduct: async (id: string) => {
-    const { error } = await supabase.from("products").delete().eq("id", id);
+    await deleteDoc(doc(db, "products", id));
 
-    if (error) {
-      throw error;
-    }
+    // Also delete associated contacts
+    const q = query(collection(db, "service_contacts"), where("product_id", "==", id));
+    const querySnapshot = await getDocs(q);
+    const deletePromises = querySnapshot.docs.map(d => deleteDoc(d.ref));
+    await Promise.all(deletePromises);
   },
 
   updateProduct: async (
@@ -163,24 +184,12 @@ export const productService = {
     updates: Partial<Product>,
     contact?: { phone?: string; website?: string; address?: string },
   ) => {
-    const { data, error } = await supabase
-      .from("products")
-      .update(updates)
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) {
-      throw error;
-    }
+    const productRef = doc(db, "products", id);
+    await updateDoc(productRef, updates);
 
     if (contact) {
-      // Check if contact exists
-      const { data: existingContact } = await supabase
-        .from("service_contacts")
-        .select("id")
-        .eq("product_id", id)
-        .maybeSingle(); // Use maybeSingle to avoid error if not found
+      const q = query(collection(db, "service_contacts"), where("product_id", "==", id));
+      const querySnapshot = await getDocs(q);
 
       const contactData = {
         phone: contact.phone,
@@ -188,26 +197,23 @@ export const productService = {
         address: contact.address,
       };
 
-      // Only include manufacturer if brand is provided in updates
       if (updates.brand) {
         (contactData as any).manufacturer = updates.brand;
       }
 
-      if (existingContact) {
-        await supabase
-          .from("service_contacts")
-          .update(contactData)
-          .eq("product_id", id);
+      if (!querySnapshot.empty) {
+        const contactRef = querySnapshot.docs[0].ref;
+        await updateDoc(contactRef, contactData);
       } else {
-        await supabase.from("service_contacts").insert([
-          {
-            product_id: id,
-            ...contactData,
-          },
-        ]);
+        await addDoc(collection(db, "service_contacts"), {
+          product_id: id,
+          ...contactData,
+        });
       }
     }
 
-    return data as Product;
+    // Get the updated product
+    const updatedDoc = await getDoc(productRef);
+    return { id: updatedDoc.id, ...updatedDoc.data() } as Product;
   },
 };

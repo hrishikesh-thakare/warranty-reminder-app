@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { View, Text, StyleSheet, Alert, ActivityIndicator } from "react-native";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
-import { supabase } from "../services/supabase";
+import { auth } from "../services/firebase";
+import { createUserWithEmailAndPassword } from "firebase/auth";
 import { COLORS } from "../constants/theme";
 
 export const RegisterScreen = ({ navigation }: any) => {
@@ -18,20 +19,10 @@ export const RegisterScreen = ({ navigation }: any) => {
 
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-      });
-
-      if (error) {
-        Alert.alert("Registration Failed", error.message);
-      } else if (!data.session) {
-        Alert.alert("Success", "Registration successful! Please check your email to login.");
-        navigation.goBack();
-      }
-      // If data.session exists, AppNavigator will automatically redirect on auth state change.
+      await createUserWithEmailAndPassword(auth, email.trim(), password);
+      // Success is handled by onAuthStateChanged in AppNavigator
     } catch (error: any) {
-      Alert.alert("Error", error.message || "An unexpected error occurred");
+      Alert.alert("Registration Failed", error.message);
     } finally {
       setLoading(false);
     }

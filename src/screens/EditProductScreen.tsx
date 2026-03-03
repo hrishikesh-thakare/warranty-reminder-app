@@ -19,6 +19,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { Camera, Calendar as CalendarIcon, FileText } from "lucide-react-native";
+import * as WebBrowser from 'expo-web-browser';
 import { productService } from "../services/productService";
 import { notificationService } from "../services/notificationService";
 import { addMonths, format, parseISO } from "date-fns";
@@ -120,18 +121,17 @@ export const EditProductScreen = ({ navigation, route }: any) => {
   const renderPreview = (uri: string | null) => {
     if (!uri) return null;
 
-    // Check if it's a PDF based on extension or mime type
-    // DocumentPicker sometimes gives content:// URIs without clear extension, but usually we can check
-    // Supabase storage URLs usually contain `.pdf` before the `?`
-    const uriWithoutQuery = uri.split('?')[0].toLowerCase();
-    const isPDF = uriWithoutQuery.endsWith('.pdf');
+    const isPDF = uri.toLowerCase().split('?')[0].endsWith('.pdf');
 
     if (isPDF) {
       return (
-        <View style={styles.pdfPreviewContainer}>
-          <FileText size={40} color={COLORS.primary} />
-          <Text style={styles.pdfPreviewText}>PDF Document Attached</Text>
-        </View>
+        <TouchableOpacity
+          style={styles.pdfPreviewContainer}
+          onPress={() => WebBrowser.openBrowserAsync(uri)}
+        >
+          <FileText size={48} color={COLORS.primary} />
+          <Text style={styles.pdfPreviewText}>PDF Document</Text>
+        </TouchableOpacity>
       );
     }
 
@@ -441,9 +441,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   pdfPreviewText: {
-    marginTop: SPACING.m,
+    marginTop: SPACING.s,
     color: COLORS.text,
-    fontWeight: "bold",
+    fontWeight: "600",
     fontSize: 16,
   },
   sectionTitle: {

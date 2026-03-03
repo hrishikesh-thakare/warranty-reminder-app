@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { View, Text, StyleSheet, Alert, ActivityIndicator } from "react-native";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
-import { supabase } from "../services/supabase";
+import { auth } from "../services/firebase";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { COLORS } from "../constants/theme";
 
 export const LoginScreen = ({ navigation }: any) => {
@@ -18,19 +19,10 @@ export const LoginScreen = ({ navigation }: any) => {
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) {
-        Alert.alert("Login Failed", error.message);
-      } else {
-        Alert.alert("Success", "Successfully logged in!");
-      }
+      await signInWithEmailAndPassword(auth, email.trim(), password);
       // Success is handled by onAuthStateChange in AppNavigator
     } catch (error: any) {
-      Alert.alert("Error", error.message || "An unexpected error occurred");
+      Alert.alert("Login Failed", error.message);
     } finally {
       setLoading(false);
     }

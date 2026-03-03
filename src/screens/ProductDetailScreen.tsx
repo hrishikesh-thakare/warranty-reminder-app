@@ -20,8 +20,9 @@ import { COLORS, SPACING } from "../constants/theme";
 import { differenceInDays, parseISO, format } from "date-fns";
 import { useFocusEffect } from "@react-navigation/native";
 import { Button } from "../components/ui/Button";
-import { Phone, Globe, Trash2, Edit, MapPin } from "lucide-react-native";
-import { supabase } from "../services/supabase";
+import { Phone, Globe, Trash2, Edit, MapPin, FileText } from "lucide-react-native";
+import * as WebBrowser from 'expo-web-browser';
+import { auth } from "../services/firebase";
 import { familyService } from "../services/familyService";
 
 export const ProductDetailScreen = ({ route, navigation }: any) => {
@@ -55,13 +56,13 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
 
   const loadProduct = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = auth.currentUser;
       const data = await productService.getProductById(productId);
       setProduct(data);
 
       if (user) {
         // Check if user is the owner
-        if (data.user_id === user.id) {
+        if (data.user_id === user.uid) {
           setCanModify(true);
         } else {
           // Check if user is a family admin
@@ -177,6 +178,28 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
         Alert.alert("Error", "Could not make call"),
       );
     }
+  };
+
+  const renderPreview = (uri?: string, label?: string) => {
+    if (!uri) return null;
+    const isPDF = uri.toLowerCase().split('?')[0].endsWith('.pdf');
+
+    return (
+      <View style={styles.previewContainer}>
+        <Text style={styles.previewLabel}>{label}</Text>
+        {isPDF ? (
+          <TouchableOpacity
+            style={styles.pdfPreviewContainer}
+            onPress={() => WebBrowser.openBrowserAsync(uri)}
+          >
+            <FileText size={48} color={COLORS.primary} />
+            <Text style={styles.pdfPreviewText}>PDF Document</Text>
+          </TouchableOpacity>
+        ) : (
+          <Image source={{ uri }} style={styles.invoiceImage} />
+        )}
+      </View>
+    );
   };
 
   return (
@@ -304,6 +327,15 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
         </View>
       </View>
 
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Documents</Text>
+        {renderPreview(product.invoice_url, "Purchase Invoice")}
+        {renderPreview(product.warranty_card_url, "Warranty Card")}
+        {!product.invoice_url && !product.warranty_card_url && (
+          <Text style={styles.noDocsText}>No documents attached to this product.</Text>
+        )}
+      </View>
+
       {canModify && (
         <Button
           title="Delete Product"
@@ -409,5 +441,36 @@ const styles = StyleSheet.create({
     marginLeft: SPACING.m,
     fontSize: 16,
     color: COLORS.primary,
+  },
+  noDocsText: {
+    color: COLORS.textSecondary,
+    fontStyle: "italic",
+    textAlign: "center",
+    marginTop: SPACING.m,
+  },
+  previewContainer: {
+    marginBottom: SPACING.l,
+  },
+  previewLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.s,
+  },
+  pdfPreviewContainer: {
+    width: "100%",
+    height: 200,
+    borderRadius: 8,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  pdfPreviewText: {
+    marginTop: SPACING.s,
+    color: COLORS.text,
+    fontWeight: "600",
+    fontSize: 16,
   },
 });

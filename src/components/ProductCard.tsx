@@ -36,14 +36,6 @@ export const ProductCard = ({ product, onPress }: ProductCardProps) => {
         <Text style={styles.date}>
           Expires: {format(expiryDate, "dd MMM yyyy")}
         </Text>
-        {product.added_by_email && (
-          <View style={styles.addedByContainer}>
-            <User size={12} color={COLORS.textSecondary} style={{ marginRight: 4 }} />
-            <Text style={styles.addedByText} numberOfLines={1}>
-              Added by {product.added_by_email}
-            </Text>
-          </View>
-        )}
       </View>
     </TouchableOpacity>
   );
@@ -94,18 +86,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textSecondary,
     marginBottom: 4,
-  },
-  addedByContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.border,
-  },
-  addedByText: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    flex: 1,
   },
 });

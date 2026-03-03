@@ -1,4 +1,16 @@
-import { supabase } from "./supabase";
+import { db, auth } from "./firebase";
+import {
+    collection,
+    addDoc,
+    getDocs,
+    getDoc,
+    doc,
+    query,
+    where,
+    updateDoc,
+    deleteDoc,
+    setDoc
+} from "firebase/firestore";
 
 export interface Family {
     id: string;
@@ -13,6 +25,7 @@ export interface FamilyMember {
     user_id: string;
     role: "admin" | "member";
     joined_at: string;
+    email?: string; // Cache email for easier display
 }
 
 export interface FamilyInvitation {
@@ -22,202 +35,172 @@ export interface FamilyInvitation {
     invited_by: string;
     status: "pending" | "accepted" | "rejected";
     created_at: string;
-    family?: Family; // Joined relation
+    family?: Family;
 }
 
 export const familyService = {
     createFamily: async (name: string) => {
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
+        const user = auth.currentUser;
         if (!user) throw new Error("No authenticated user");
 
-        // 1. Create the family
-        const { data: family, error: familyError } = await supabase
-            .from("families")
-            .insert([{ name, created_by: user.id }])
-            .select()
-            .single();
+        const familyData = {
+            name,
+            created_by: user.uid,
+            created_at: new Date().toISOString()
+        };
 
-        if (familyError) throw familyError;
+        const familyRef = await addDoc(collection(db, "families"), familyData);
 
-        // 2. Add the creator as an admin member
-        const { error: memberError } = await supabase
-            .from("family_members")
-            .insert([
-                { family_id: family.id, user_id: user.id, role: "admin" },
-            ]);
+        // Add creator as member
+        await addDoc(collection(db, "family_members"), {
+            family_id: familyRef.id,
+            user_id: user.uid,
+            role: "admin",
+            joined_at: new Date().toISOString(),
+            email: user.email
+        });
 
-        if (memberError) {
-            // Rollback family creation if member insertion fails
-            await supabase.from("families").delete().eq("id", family.id);
-            throw memberError;
-        }
+        // Also update a private 'users' doc to store current family for easier lookup
+        await setDoc(doc(db, "users", user.uid), {
+            family_id: familyRef.id,
+            email: user.email
+        }, { merge: true });
 
-        return family as Family;
+        return { id: familyRef.id, ...familyData } as Family;
     },
 
     getMyFamily: async () => {
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
+        const user = auth.currentUser;
         if (!user) throw new Error("No authenticated user");
 
-        // Look for a family this user belongs to
-        const { data: memberData, error: memberError } = await supabase
-            .from("family_members")
-            .select("family_id, role")
-            .eq("user_id", user.id)
-            .limit(1)
-            .maybeSingle();
+        const q = query(
+            collection(db, "family_members"),
+            where("user_id", "==", user.uid)
+        );
+        const querySnapshot = await getDocs(q);
+        if (querySnapshot.empty) return null;
 
-        if (memberError) throw memberError;
-        if (!memberData) return null; // User doesn't belong to a family
+        const memberData = querySnapshot.docs[0].data() as FamilyMember;
+        const familyDoc = await getDoc(doc(db, "families", memberData.family_id));
 
-        // Get the family details
-        const { data: familyData, error: familyError } = await supabase
-            .from("families")
-            .select("*")
-            .eq("id", memberData.family_id)
-            .single();
+        if (!familyDoc.exists()) return null;
 
-        if (familyError) throw familyError;
-
-        return { ...familyData, current_user_role: memberData.role };
-    },
-
-    getUserEmail: async (userId: string) => {
-        const { data, error } = await supabase
-            .rpc('get_user_email', { target_user_id: userId });
-
-        if (error) {
-            console.error("Error looking up email:", error);
-            return "Family Member";
-        }
-        return data || "Family Member";
+        return {
+            id: familyDoc.id,
+            ...familyDoc.data(),
+            current_user_role: memberData.role
+        };
     },
 
     getFamilyMembers: async (familyId: string) => {
-        const { data, error } = await supabase
-            .from("family_members")
-            .select("*")
-            .eq("family_id", familyId);
-
-        if (error) throw error;
-
-        // Fetch emails securely for each member
-        const membersWithEmails = await Promise.all(
-            data.map(async (member) => {
-                const email = await familyService.getUserEmail(member.user_id);
-                return { ...member, auth: { email } };
-            })
+        const q = query(
+            collection(db, "family_members"),
+            where("family_id", "==", familyId)
         );
-
-        return membersWithEmails;
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+            auth: { email: doc.data().email || "Family Member" } // Compatibility with existing UI
+        }));
     },
 
     inviteMember: async (familyId: string, email: string) => {
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
+        const user = auth.currentUser;
         if (!user) throw new Error("No authenticated user");
 
-        // Check if they are already in the family
-        // Check if invite already exists
-        // (Handled partially by DB unique constraints, but good to check)
+        const invitationData = {
+            family_id: familyId,
+            invited_email: email.toLowerCase(),
+            invited_by: user.uid,
+            status: "pending",
+            created_at: new Date().toISOString()
+        };
 
-        const { data, error } = await supabase
-            .from("family_invitations")
-            .insert([
-                {
-                    family_id: familyId,
-                    invited_email: email.toLowerCase(),
-                    invited_by: user.id,
-                    status: "pending",
-                },
-            ])
-            .select()
-            .single();
-
-        if (error) throw error;
-        return data as FamilyInvitation;
-    },
-
-    getPendingInvitationsForAdmin: async (familyId: string) => {
-        const { data, error } = await supabase
-            .from("family_invitations")
-            .select("*")
-            .eq("family_id", familyId)
-            .eq("status", "pending");
-
-        if (error) throw error;
-        return data as FamilyInvitation[];
-    },
-
-    cancelInvitation: async (invitationId: string) => {
-        const { error } = await supabase
-            .from("family_invitations")
-            .delete()
-            .eq("id", invitationId);
-
-        if (error) throw error;
+        const docRef = await addDoc(collection(db, "family_invitations"), invitationData);
+        return { id: docRef.id, ...invitationData } as FamilyInvitation;
     },
 
     checkMyInvitations: async () => {
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
+        const user = auth.currentUser;
         if (!user || !user.email) return [];
 
-        const { data, error } = await supabase
-            .from("family_invitations")
-            .select("*, families (name, created_by)")
-            .eq("invited_email", user.email)
-            .eq("status", "pending");
+        const q = query(
+            collection(db, "family_invitations"),
+            where("invited_email", "==", user.email.toLowerCase()),
+            where("status", "==", "pending")
+        );
+        const querySnapshot = await getDocs(q);
 
-        if (error) throw error;
-        return data;
+        const invitations = await Promise.all(
+            querySnapshot.docs.map(async (d) => {
+                const data = d.data();
+                const familyDoc = await getDoc(doc(db, "families", data.family_id));
+                return {
+                    id: d.id,
+                    ...data,
+                    family: familyDoc.exists() ? { id: familyDoc.id, ...familyDoc.data() } as Family : undefined
+                } as FamilyInvitation;
+            })
+        );
+
+        return invitations;
     },
 
     respondToInvitation: async (invitationId: string, familyId: string, accept: boolean) => {
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
+        const user = auth.currentUser;
         if (!user) throw new Error("No authenticated user");
 
         const newStatus = accept ? "accepted" : "rejected";
+        await updateDoc(doc(db, "family_invitations", invitationId), { status: newStatus });
 
-        // 1. Update invitation status
-        const { error: updateError } = await supabase
-            .from("family_invitations")
-            .update({ status: newStatus })
-            .eq("id", invitationId);
-
-        if (updateError) throw updateError;
-
-        // 2. If accepted, add to family members
         if (accept) {
-            const { error: memberError } = await supabase
-                .from("family_members")
-                .insert([
-                    {
-                        family_id: familyId,
-                        user_id: user.id,
-                        role: "member",
-                    },
-                ]);
+            await addDoc(collection(db, "family_members"), {
+                family_id: familyId,
+                user_id: user.uid,
+                role: "member",
+                joined_at: new Date().toISOString(),
+                email: user.email
+            });
 
-            if (memberError) throw memberError;
+            // Update user's family_id
+            await setDoc(doc(db, "users", user.uid), {
+                family_id: familyId,
+                email: user.email
+            }, { merge: true });
         }
     },
 
     removeMember: async (familyId: string, userId: string) => {
-        const { error } = await supabase
-            .from("family_members")
-            .delete()
-            .eq("family_id", familyId)
-            .eq("user_id", userId);
+        const q = query(
+            collection(db, "family_members"),
+            where("family_id", "==", familyId),
+            where("user_id", "==", userId)
+        );
+        const querySnapshot = await getDocs(q);
+        const deletePromises = querySnapshot.docs.map(d => deleteDoc(d.ref));
+        await Promise.all(deletePromises);
 
-        if (error) throw error;
+        // Clear family_id from user doc
+        await setDoc(doc(db, "users", userId), {
+            family_id: null
+        }, { merge: true });
+    },
+
+    getPendingInvitationsForAdmin: async (familyId: string) => {
+        const q = query(
+            collection(db, "family_invitations"),
+            where("family_id", "==", familyId),
+            where("status", "==", "pending")
+        );
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        })) as FamilyInvitation[];
+    },
+
+    cancelInvitation: async (invitationId: string) => {
+        await deleteDoc(doc(db, "family_invitations", invitationId));
     },
 };

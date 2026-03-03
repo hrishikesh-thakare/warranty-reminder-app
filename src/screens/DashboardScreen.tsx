@@ -9,11 +9,13 @@ import {
   TouchableOpacity,
   ScrollView,
   RefreshControl,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SPACING } from "../constants/theme";
 import { ProductCard } from "../components/ProductCard";
 import { productService } from "../services/productService";
+import { auth } from "../services/firebase";
 import { Product } from "../types";
 import { useFocusEffect } from "@react-navigation/native";
 import { Button } from "../components/ui/Button";
@@ -29,6 +31,7 @@ export const DashboardScreen = ({ navigation, route }: any) => {
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
 
+
   const toggleSection = (title: string) => {
     setCollapsedSections((prev) => ({
       ...prev,
@@ -38,11 +41,14 @@ export const DashboardScreen = ({ navigation, route }: any) => {
 
   const loadProducts = async (showLoading = true) => {
     if (showLoading) setLoading(true);
+    console.log("[DEBUG] Starting loadProducts...");
     try {
       const data = await productService.getProducts();
+      console.log("[DEBUG] loadProducts success, count:", data.length);
       setProducts(data);
-    } catch (error) {
-      console.error(error);
+    } catch (error: any) {
+      console.error("[DEBUG] loadProducts error:", error);
+      Alert.alert("Database Error", error.message || "Failed to fetch products. Check if Firestore is enabled and rules are open.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -87,8 +93,13 @@ export const DashboardScreen = ({ navigation, route }: any) => {
   }, [products, searchQuery, selectedCategory]);
 
   const groupedProducts = useMemo(() => {
-    const myWarranties = filteredProducts.filter((p) => !p.added_by_email);
-    const sharedWarranties = filteredProducts.filter((p) => p.added_by_email);
+    const userEmail = auth.currentUser?.email;
+    const myWarranties = filteredProducts.filter(
+      (p) => !p.added_by_email || p.added_by_email === userEmail
+    );
+    const sharedWarranties = filteredProducts.filter(
+      (p) => p.added_by_email && p.added_by_email !== userEmail
+    );
 
     const sections = [];
 
@@ -111,6 +122,7 @@ export const DashboardScreen = ({ navigation, route }: any) => {
       {} as Record<string, Product[]>,
     );
 
+    // Add shared sections after personal ones
     Object.entries(sharedGroups).forEach(([email, data]) => {
       const title = `Added by ${email}`;
       sections.push({

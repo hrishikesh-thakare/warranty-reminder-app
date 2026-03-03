@@ -1,6 +1,7 @@
 export interface Product {
   id: string;
   user_id: string;
+  family_id?: string;
   name: string;
   brand: string;
   category: string;

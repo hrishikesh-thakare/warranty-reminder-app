@@ -16,7 +16,7 @@ export const JoinFamilyScreen = ({ route, navigation, invitation: propInvitation
 
             Alert.alert(
                 accept ? "Welcome!" : "Invitation Declined",
-                accept ? `You have joined ${invitation.families?.name}` : "You have declined the family invitation.",
+                accept ? `You have joined ${invitation.family?.name}` : "You have declined the family invitation.",
                 [
                     {
                         text: "OK",
@@ -45,7 +45,7 @@ export const JoinFamilyScreen = ({ route, navigation, invitation: propInvitation
                     <Text style={styles.message}>
                         You have been invited to join the family group:
                     </Text>
-                    <Text style={styles.familyName}>{invitation.families?.name}</Text>
+                    <Text style={styles.familyName}>{invitation.family?.name}</Text>
 
                     <Text style={styles.subtext}>
                         Joining will allow you to share and manage warranties together.

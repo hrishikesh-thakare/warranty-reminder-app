@@ -18,6 +18,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { Camera, Calendar as CalendarIcon, FileText } from "lucide-react-native";
+import * as WebBrowser from 'expo-web-browser';
 import { productService } from "../services/productService";
 import { notificationService } from "../services/notificationService";
 import { addMonths, format } from "date-fns";
@@ -93,16 +94,17 @@ export const AddProductScreen = ({ navigation }: any) => {
   const renderPreview = (uri: string | null) => {
     if (!uri) return null;
 
-    // Check if it's a PDF based on extension or mime type
-    // DocumentPicker sometimes gives content:// URIs without clear extension, but usually we can check
-    const isPDF = uri.toLowerCase().endsWith('.pdf');
+    const isPDF = uri.toLowerCase().split('?')[0].endsWith('.pdf');
 
     if (isPDF) {
       return (
-        <View style={styles.pdfPreviewContainer}>
-          <FileText size={40} color={COLORS.primary} />
-          <Text style={styles.pdfPreviewText}>PDF Document Attached</Text>
-        </View>
+        <TouchableOpacity
+          style={styles.pdfPreviewContainer}
+          onPress={() => WebBrowser.openBrowserAsync(uri)}
+        >
+          <FileText size={48} color={COLORS.primary} />
+          <Text style={styles.pdfPreviewText}>PDF Document</Text>
+        </TouchableOpacity>
       );
     }
 
@@ -155,8 +157,8 @@ export const AddProductScreen = ({ navigation }: any) => {
           warranty_duration: warrantyDuration,
           warranty_unit: "months",
           expiry_date: expiryDate.toISOString(),
-          invoice_url: invoiceUrl,
-          warranty_card_url: warrantyCardUrl,
+          invoice_url: (invoiceUrl === "UPLOAD_FAILED") ? "" : invoiceUrl,
+          warranty_card_url: (warrantyCardUrl === "UPLOAD_FAILED") ? "" : warrantyCardUrl,
         },
         {
           phone,
@@ -165,21 +167,23 @@ export const AddProductScreen = ({ navigation }: any) => {
         },
       );
 
-      await notificationService.scheduleWarrantyNotifications(
-        name,
-        expiryDate.toISOString(),
-        newProduct.id,
-      );
-
-      Alert.alert("Success", "Product added successfully", [
-        {
-          text: "OK",
-          onPress: () => {
-            resetForm();
-            navigation.navigate("Dashboard");
+      if (invoiceUrl === "UPLOAD_FAILED" || warrantyCardUrl === "UPLOAD_FAILED") {
+        Alert.alert(
+          "Product Saved",
+          "Product added, but some documents couldn't be uploaded. Check your network connection.",
+          [{ text: "OK", onPress: () => navigation.navigate("Dashboard") }]
+        );
+      } else {
+        Alert.alert("Success", "Product added successfully", [
+          {
+            text: "OK",
+            onPress: () => {
+              resetForm();
+              navigation.navigate("Dashboard");
+            },
           },
-        },
-      ]);
+        ]);
+      }
     } catch (error: any) {
       Alert.alert("Error", error.message || "Failed to add product");
     } finally {
@@ -438,9 +442,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   pdfPreviewText: {
-    marginTop: SPACING.m,
+    marginTop: SPACING.s,
     color: COLORS.text,
-    fontWeight: "bold",
+    fontWeight: "600",
     fontSize: 16,
   },
   submitButton: {

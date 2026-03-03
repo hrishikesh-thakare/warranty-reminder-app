@@ -12,7 +12,8 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "../services/supabase";
+import { db, auth } from "../services/firebase";
+import { collection, getDocs, query, where, getDoc, doc } from "firebase/firestore";
 import { ServiceContact } from "../types";
 import { COLORS, SPACING } from "../constants/theme";
 import { Phone, Globe, MapPin, ChevronDown, ChevronUp } from "lucide-react-native";
@@ -33,42 +34,51 @@ export const ServiceDirectoryScreen = () => {
 
   const loadContacts = async (showLoading = true) => {
     if (showLoading) setLoading(true);
+    console.log("[DEBUG] Starting loadContacts...");
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      // Join with products to get product name and user_id
-      const { data, error } = await supabase.from("service_contacts").select(`
-          *,
-          products (name, brand, user_id)
-        `);
+      const user = auth.currentUser;
+      if (!user) {
+        console.log("[DEBUG] No current user found in loadContacts");
+        setLoading(false);
+        return;
+      }
 
-      if (error) throw error;
+      // In Firestore, we have to get service_contacts and join manually if needed
+      const querySnapshot = await getDocs(collection(db, "service_contacts"));
+      const data = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-      const filteredData = (data || []).filter(item =>
+      const filteredData = (data || []).filter((item: any) =>
         (item.phone && item.phone.trim().length > 0) ||
         (item.website && item.website.trim().length > 0) ||
         (item.address && item.address.trim().length > 0)
       );
 
-      const contactsWithEmails = await Promise.all(
-        filteredData.map(async (item) => {
-          const product = item.products;
-          if (!product || !user) return { ...item, added_by_email: "Family Member" };
+      // Join with products (simplified for now)
+      const contactsWithProducts = await Promise.all(
+        filteredData.map(async (item: any) => {
+          try {
+            const productDoc = await getDoc(doc(db, "products", item.product_id));
+            const product = productDoc.exists() ? { id: productDoc.id, ...productDoc.data() } : null;
 
-          if (product.user_id === user.id) {
-            return item; // My document
+            if (!product) return { ...item, products: null };
+
+            return {
+              ...item,
+              products: product,
+              added_by_email: (product as any).added_by_email
+            };
+          } catch (e) {
+            console.warn("[DEBUG] Error fetching product for contact:", item.product_id, e);
+            return { ...item, products: null };
           }
-
-          const { data: emailData, error: emailError } = await supabase
-            .rpc('get_user_email', { target_user_id: product.user_id });
-
-          const added_by_email = (emailError || !emailData) ? "Family Member" : emailData;
-          return { ...item, added_by_email };
         })
       );
 
-      setContacts(contactsWithEmails);
-    } catch (error) {
-      console.error(error);
+      console.log("[DEBUG] loadContacts success, count:", contactsWithProducts.length);
+      setContacts(contactsWithProducts);
+    } catch (error: any) {
+      console.error("[DEBUG] ServiceDirectory loadContacts error:", error);
+      Alert.alert("Database Error", error.message || "Failed to load service contacts.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -87,8 +97,13 @@ export const ServiceDirectoryScreen = () => {
   );
 
   const groupedContacts = React.useMemo(() => {
-    const myContacts = contacts.filter((p) => !p.added_by_email);
-    const sharedContacts = contacts.filter((p) => p.added_by_email);
+    const userEmail = auth.currentUser?.email;
+    const myContacts = contacts.filter(
+      (p) => !p.added_by_email || p.added_by_email === userEmail
+    );
+    const sharedContacts = contacts.filter(
+      (p) => p.added_by_email && p.added_by_email !== userEmail
+    );
 
     const sections = [];
 

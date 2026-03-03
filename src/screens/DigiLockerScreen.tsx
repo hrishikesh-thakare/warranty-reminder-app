@@ -16,6 +16,7 @@ import {
   KeyboardAvoidingView,
 } from "react-native";
 import { COLORS, SPACING } from "../constants/theme";
+import { auth } from "../services/firebase";
 import { productService } from "../services/productService";
 import { Product } from "../types";
 import { Lock, FileText, X, ArrowUpDown, ChevronDown, ChevronUp, Download } from "lucide-react-native";
@@ -106,18 +107,85 @@ export const DigiLockerScreen = ({ navigation }: any) => {
       const fileExt = url.split('.').pop()?.split('?')[0] || 'jpg';
       const filename = `${prefix.replace(/\s+/g, '_')}_${Date.now()}.${fileExt}`;
       const fileUri = `${FileSystem.documentDirectory}${filename}`;
-
-      const { uri } = await FileSystem.downloadAsync(url, fileUri);
-
       const isPDF = fileExt.toLowerCase() === 'pdf';
+
+      console.log(`[DEBUG] Downloading from URL: ${url}`);
+
+      // Use fetch for PDFs (Cloudinary raw URLs need redirect handling)
+      // Use downloadAsync for images (works fine)
       if (isPDF) {
-        const isAvailable = await Sharing.isAvailableAsync();
-        if (isAvailable) {
-          await Sharing.shareAsync(uri);
+        const response = await fetch(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0.3987.149 Mobile Safari/537.36'
+          }
+        });
+        console.log(`[DEBUG] Fetch status: ${response.status}, content-type: ${response.headers.get('content-type')}`);
+
+        if (!response.ok) {
+          Alert.alert("Error", `Download failed with status ${response.status}`);
+          return;
+        }
+
+        const blob = await response.blob();
+        console.log(`[DEBUG] Blob size: ${blob.size} bytes`);
+
+        if (blob.size === 0) {
+          Alert.alert("Error", "The PDF file appears to be empty on the server.");
+          return;
+        }
+
+        // Convert blob to base64
+        const reader = new FileReader();
+        const base64 = await new Promise<string>((resolve, reject) => {
+          reader.onloadend = () => {
+            const dataUrl = reader.result as string;
+            // Strip the data:...;base64, prefix
+            const base64Data = dataUrl.split(',')[1] || '';
+            resolve(base64Data);
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+
+        console.log(`[DEBUG] Base64 length: ${base64.length}`);
+
+        // Write to local file first
+        await FileSystem.writeAsStringAsync(fileUri, base64, { encoding: "base64" });
+
+        // Verify
+        const info = await FileSystem.getInfoAsync(fileUri);
+        console.log(`[DEBUG] Written file size: ${info.exists ? (info as any).size : 0} bytes`);
+
+        if (Platform.OS === 'android') {
+          const saf = (FileSystem as any).StorageAccessFramework;
+          if (saf) {
+            const permissions = await saf.requestDirectoryPermissionsAsync();
+            if (permissions.granted) {
+              await saf.createFileAsync(permissions.directoryUri, filename, 'application/pdf')
+                .then(async (safUri: string) => {
+                  await saf.writeAsStringAsync(safUri, base64, { encoding: "base64" });
+                  Alert.alert("Success", "PDF saved successfully to your device!");
+                })
+                .catch((e: any) => {
+                  console.error("[DEBUG] SAF Write Error:", e);
+                  Alert.alert("Error", "Failed to save PDF. Please try a different folder.");
+                });
+            }
+          } else {
+            const isAvailable = await Sharing.isAvailableAsync();
+            if (isAvailable) await Sharing.shareAsync(fileUri);
+          }
         } else {
-          Alert.alert("Error", "Sharing/Saving is not available on this device.");
+          const isAvailable = await Sharing.isAvailableAsync();
+          if (isAvailable) {
+            await Sharing.shareAsync(fileUri, { UTI: 'com.adobe.pdf', mimeType: 'application/pdf' });
+          } else {
+            Alert.alert("Error", "Sharing/Saving is not available on this device.");
+          }
         }
       } else {
+        // For images, downloadAsync works fine
+        const { uri } = await FileSystem.downloadAsync(url, fileUri);
         await MediaLibrary.saveToLibraryAsync(uri);
         Alert.alert("Success", "Document downloaded to your gallery!");
       }
@@ -163,15 +231,20 @@ export const DigiLockerScreen = ({ navigation }: any) => {
       return chunks;
     };
 
-    const myDocs = filteredAndSortedProducts.filter((p) => !p.added_by_email);
-    const sharedDocs = filteredAndSortedProducts.filter((p) => p.added_by_email);
+    const userEmail = auth.currentUser?.email;
+    const myDocs = filteredAndSortedProducts.filter(
+      (p) => !p.added_by_email || p.added_by_email === userEmail
+    );
+    const sharedDocs = filteredAndSortedProducts.filter(
+      (p) => p.added_by_email && p.added_by_email !== userEmail
+    );
 
     const sections = [];
 
     if (myDocs.length > 0) {
       sections.push({
-        title: "My Documents",
-        data: collapsedSections["My Documents"] ? [] : chunkArray(myDocs, 2),
+        title: "My Warranties",
+        data: collapsedSections["My Warranties"] ? [] : chunkArray(myDocs, 2),
       });
     }
 

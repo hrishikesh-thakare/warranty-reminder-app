@@ -12,18 +12,17 @@ import { COLORS, SPACING } from "../constants/theme";
 import { User as UserIcon, Bell, LogOut, Users } from "lucide-react-native";
 import { Button } from "../components/ui/Button";
 import { notificationService } from "../services/notificationService";
-import { supabase } from "../services/supabase";
+import { auth } from "../services/firebase";
 
 export const ProfileScreen = ({ navigation }: any) => {
   const [email, setEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) {
-        setEmail(user.email ?? null);
-      }
-    });
+    const user = auth.currentUser;
+    if (user) {
+      setEmail(user.email ?? null);
+    }
   }, []);
 
   const handleTestNotification = async () => {
@@ -48,7 +47,7 @@ export const ProfileScreen = ({ navigation }: any) => {
         onPress: async () => {
           setLoading(true);
           try {
-            await supabase.auth.signOut();
+            await auth.signOut();
             // AppNavigator will automatically handle the redirect to Login based on session state
           } catch (error: any) {
             Alert.alert("Error", error.message || "Failed to log out");

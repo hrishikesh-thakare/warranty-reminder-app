@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { Session } from "@supabase/supabase-js";
-import { supabase } from "../services/supabase";
+import { User, onAuthStateChanged } from "firebase/auth";
+import { auth } from "../services/firebase";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { TabNavigator } from "./TabNavigator";
@@ -17,7 +17,7 @@ import { COLORS } from "../constants/theme";
 const Stack = createNativeStackNavigator();
 
 export const AppNavigator = () => {
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [pendingInvitation, setPendingInvitation] = useState<FamilyInvitation | null>(null);
 
@@ -35,31 +35,17 @@ export const AppNavigator = () => {
   };
 
   useEffect(() => {
-    const initSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      setSession(session);
-      if (session) {
-        await checkInvitations();
-      }
-      setLoading(false);
-    };
-    initSession();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, newSession) => {
-      setSession(newSession);
-      if (newSession) {
-        setLoading(true);
-        await checkInvitations();
-        setLoading(false);
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setUser(user);
+      setLoading(false); // Enable the UI immediately
+      if (user) {
+        checkInvitations(); // Run checks in background
       } else {
         setPendingInvitation(null);
-        setLoading(false);
       }
     });
 
-    return () => subscription.unsubscribe();
+    return unsubscribe;
   }, []);
 
   if (loading) {
@@ -73,7 +59,7 @@ export const AppNavigator = () => {
   return (
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {!!session ? (
+        {!!user ? (
           pendingInvitation ? (
             <Stack.Screen name="JoinFamily">
               {(props) => (
