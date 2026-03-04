@@ -45,22 +45,31 @@ export const ocrService = {
     // Step 2 — Send Cloudinary URL to backend OCR endpoint
     const idToken = await user.getIdToken();
 
-    const response = await fetch(`${BACKEND_URL}/api/ocr`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ imageUrl: cloudinaryUrl }),
-    });
+    console.log(`[OCR] Sending request to: ${BACKEND_URL}/api/ocr`);
+    console.log(`[OCR] Image URL: ${cloudinaryUrl}`);
 
-    if (!response.ok) {
-      const errorBody = await response.text();
-      console.error("[OCR] Backend error:", response.status, errorBody);
-      throw new Error(`OCR request failed (${response.status})`);
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/ocr`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ imageUrl: cloudinaryUrl }),
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.text();
+        console.error("[OCR] Backend error:", response.status, errorBody);
+        throw new Error(`OCR request failed (${response.status}): ${errorBody}`);
+      }
+
+      console.log("[OCR] Success");
+      return (await response.json()) as OCRResult;
+    } catch (error: any) {
+      console.error("[OCR] Network/Fetch error:", error);
+      throw error;
     }
-
-    return (await response.json()) as OCRResult;
   },
 
   /**
@@ -122,6 +131,7 @@ async function uploadToCloudinary(
   formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
   formData.append("folder", `warranty_app/${userId}/ocr_scans`);
 
+  console.log(`[Cloudinary] Starting upload for: ${imageUri}`);
   const res = await fetch(
     `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
     { method: "POST", body: formData }
@@ -130,10 +140,11 @@ async function uploadToCloudinary(
   if (!res.ok) {
     const errText = await res.text();
     console.error("[Cloudinary] Upload failed:", res.status, errText);
-    throw new Error("Failed to upload image to Cloudinary");
+    throw new Error(`Cloudinary upload failed: ${errText}`);
   }
 
   const data = await res.json();
+  console.log("[Cloudinary] Upload success:", data.secure_url);
   if (data.error) throw new Error(data.error.message);
 
   return data.secure_url;

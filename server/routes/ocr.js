@@ -1,14 +1,20 @@
 const express = require("express");
 const router = express.Router();
 const { DocumentProcessorServiceClient } = require("@google-cloud/documentai").v1;
+const { GoogleGenerativeAI } = require("@google/generative-ai");
 const fetch = require("node-fetch");
 
 // ─── Document AI client (uses GOOGLE_APPLICATION_CREDENTIALS env) ──
-const client = new DocumentProcessorServiceClient();
-
 const PROJECT_ID = process.env.GCP_PROJECT_ID;
 const LOCATION = process.env.GCP_LOCATION || "us";
 const PROCESSOR_ID = process.env.GCP_PROCESSOR_ID;
+
+const client = new DocumentProcessorServiceClient({
+  apiEndpoint: `${LOCATION}-documentai.googleapis.com`,
+});
+
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const generativeModel = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
 const processorName = `projects/${PROJECT_ID}/locations/${LOCATION}/processors/${PROCESSOR_ID}`;
 
@@ -20,8 +26,10 @@ const processorName = `projects/${PROJECT_ID}/locations/${LOCATION}/processors/$
 // Returns cleaned warranty / invoice fields.
 // ─────────────────────────────────────────────────────────
 router.post("/", async (req, res) => {
+  console.log(`[OCR] Received request at ${new Date().toISOString()}`);
   try {
     const { imageUrl, imageBase64, mimeType: reqMime } = req.body;
+    console.log(`[OCR] Payload:`, imageUrl ? { imageUrl } : { imageBase64: "Content hidden", mimeType: reqMime });
 
     let base64Content;
     let mimeType = reqMime || "image/jpeg";
@@ -65,10 +73,18 @@ router.post("/", async (req, res) => {
       return res.status(500).json({ error: "Document AI returned no document" });
     }
 
-    // ── Extract structured fields ─────────────────────────
-    const extracted = extractFields(document);
+    // ── Extract structured fields (Stage 1: Document AI Entities) ──
+    const rawExtracted = extractFields(document);
 
-    return res.json(extracted);
+    // ── Refine with Gemini (Stage 2: Smart LLM Analysis) ──
+    try {
+      console.log("[OCR] Refining with Gemini...");
+      const refined = await refineWithGemini(document.text, rawExtracted);
+      return res.json(refined);
+    } catch (geminiErr) {
+      console.error("[OCR] Gemini refinement failed, returning raw extracted:", geminiErr);
+      return res.json(rawExtracted);
+    }
   } catch (err) {
     console.error("[OCR] Processing error:", err);
     return res.status(500).json({ error: err.message || "OCR processing failed" });
@@ -173,6 +189,54 @@ function guessBrand(text) {
     if (upper.includes(brand.toUpperCase())) return brand;
   }
   return null;
+}
+
+async function refineWithGemini(fullText, initialData) {
+  const prompt = `
+    You are an expert receipt and invoice analyzer. 
+    Below is the raw text extracted from a receipt via OCR, and some initial fields already detected.
+    
+    RAW TEXT:
+    """
+    ${fullText}
+    """
+    
+    INITIAL DATA DETECTED:
+    ${JSON.stringify(initialData, null, 2)}
+    
+    TASK:
+    1. Clean up and verify the 6 fields below.
+    2. Respond ONLY with a valid JSON object containing these 6 keys.
+    3. Do NOT include markdown formatting or extra text.
+    
+    FIELDS TO EXTRACT:
+    - productName: The main item purchased (if multiple, pick the most significant one or the first line item).
+    - brand: The manufacturer (e.g., Apple, Samsung, Dmart).
+    - purchaseDate: The date of purchase in YYYY-MM-DD or DD/MM/YYYY format.
+    - sellerName: The shop or company name.
+    - totalAmount: The final amount paid (numeric string).
+    - invoiceNumber: The bill no, receipt #, or invoice ID.
+    
+    Example response:
+    {
+      "productName": "iPhone 15",
+      "brand": "Apple",
+      "purchaseDate": "2023-12-01",
+      "sellerName": "Apple Store",
+      "totalAmount": "79900",
+      "invoiceNumber": "INV-12345"
+    }
+  `;
+
+  const result = await generativeModel.generateContent(prompt);
+  const response = result.response;
+  const text = response.text();
+
+  if (!text) throw new Error("Gemini returned no content");
+
+  // Remove markdown code blocks if the model included them
+  const jsonStr = text.replace(/```json|```/g, "").trim();
+  return JSON.parse(jsonStr);
 }
 
 module.exports = router;

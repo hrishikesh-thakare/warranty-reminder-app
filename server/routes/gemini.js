@@ -1,14 +1,10 @@
 const express = require("express");
 const router = express.Router();
-const { VertexAI } = require("@google-cloud/vertexai");
+const { GoogleGenerativeAI } = require("@google/generative-ai");
 
-// ─── Gemini via Vertex AI (uses service-account credentials) ──
-const vertexAI = new VertexAI({
-  project: process.env.GCP_PROJECT_ID,
-  location: process.env.GCP_LOCATION || "asia-south1",
-});
-
-const model = vertexAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+// ─── Gemini via AI Studio (uses API Key) ──
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
 const generateEmail = async (product, issue) => {
   const prompt = `
@@ -25,7 +21,7 @@ const generateEmail = async (product, issue) => {
 
   const result = await model.generateContent(prompt);
   const response = result.response;
-  const text = response.candidates?.[0]?.content?.parts?.[0]?.text;
+  const text = response.text();
 
   if (!text) {
     throw new Error("Gemini returned no content");

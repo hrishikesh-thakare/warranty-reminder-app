@@ -12,6 +12,7 @@ import {
   Platform,
   StatusBar,
   Share,
+  Clipboard,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Product } from "../types";
@@ -59,6 +60,30 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
   const [issueDescription, setIssueDescription] = useState("");
   const [showIssueInput, setShowIssueInput] = useState(false);
 
+  const handleOpenEmailApp = () => {
+    if (!emailDraft) return;
+
+    // Split draft into subject and body (Gemini usually puts subject on first line)
+    const lines = emailDraft.split("\n");
+    let subject = `Warranty Claim: ${product?.name}`;
+    let body = emailDraft;
+
+    if (lines[0].toLowerCase().includes("subject:")) {
+      subject = lines[0].replace(/subject:/i, "").trim();
+      body = lines.slice(1).join("\n").trim();
+    }
+
+    const mailtoUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    Linking.openURL(mailtoUrl).catch(() => {
+      Alert.alert("Error", "Could not open email app. Please copy the text manually.");
+    });
+  };
+
+  const handleCopyToClipboard = () => {
+    Clipboard.setString(emailDraft);
+    Alert.alert("Copied!", "Email draft copied to clipboard.");
+  };
+
   // OpenAI Integration
   const handleGenerateEmail = async () => {
     if (!product) return;
@@ -66,8 +91,8 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
     try {
       const token = await auth.currentUser?.getIdToken();
       const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
-      
-      const response = await fetch(`${BACKEND_URL}/api/openai/claim-email`, {
+
+      const response = await fetch(`${BACKEND_URL}/api/gemini/claim-email`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -407,8 +432,8 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
                 multiline
               />
               <View style={styles.modalActions}>
-                <Button title="Cancel" variant="outline" onPress={() => setShowIssueInput(false)} style={{width:100}} />
-                <Button title="Generate" variant="primary" onPress={handleGenerateEmail} loading={loadingEmail} style={{width:100}} />
+                <Button title="Cancel" variant="outline" onPress={() => setShowIssueInput(false)} style={{ width: 100 }} />
+                <Button title="Generate" variant="primary" onPress={handleGenerateEmail} loading={loadingEmail} style={{ width: 100 }} />
               </View>
             </View>
           </View>
@@ -431,14 +456,20 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
               />
             </View>
             <View style={styles.modalFooter}>
-              <Button 
-                title="Close" 
-                variant="outline" 
-                onPress={() => setEmailModalVisible(false)} 
-                style={{flex:1, marginRight: 10}}
+              <Button
+                title="Copy"
+                variant="outline"
+                icon={<Copy size={16} color={COLORS.primary} />}
+                onPress={handleCopyToClipboard}
+                style={{ flex: 1, marginRight: 8 }}
               />
-              {/* Copy functionality would go here, user can manually select for now */}
-              <Button title="Copy Text" variant="primary" onPress={() => Alert.alert("Copied!", "Email text copied to clipboard.")} style={{flex:1}} />
+              <Button
+                title="Open Mail"
+                variant="primary"
+                icon={<Mail size={16} color={COLORS.white} />}
+                onPress={handleOpenEmailApp}
+                style={{ flex: 2 }}
+              />
             </View>
           </SafeAreaView>
         </Modal>

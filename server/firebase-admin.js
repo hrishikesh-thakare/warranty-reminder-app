@@ -9,10 +9,14 @@ if (!admin.apps.length) {
 
   const serviceAccount = require(serviceAccountPath);
 
+  const fbProjectId = process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id;
+
   admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
-    projectId: process.env.GCP_PROJECT_ID || serviceAccount.project_id,
+    projectId: fbProjectId,
   });
+
+  console.log(`[Firebase] Initialized with project ID: ${fbProjectId}`);
 }
 
 const db = admin.firestore();

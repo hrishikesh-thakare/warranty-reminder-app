@@ -12,13 +12,19 @@ const { authenticateToken } = require("./middleware/auth");
 const { scheduleWarrantyChecks } = require("./cron");
 const ocrRoutes = require("./routes/ocr");
 const placesRoutes = require("./routes/places");
-const openaiRoutes = require("./routes/openai");
+const geminiRoutes = require("./routes/gemini");
 
 const app = express();
 
 // ─── Middleware ──────────────────────────────────────────
 app.use(cors());
 app.use(express.json({ limit: "20mb" }));
+
+// Request logging middleware
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+});
 
 // ─── Cron Jobs ──────────────────────────────────────────
 scheduleWarrantyChecks();
@@ -29,10 +35,11 @@ app.get("/health", (_req, res) => res.json({ status: "ok" }));
 // ─── Routes (all require Firebase auth) ─────────────────
 app.use("/api/ocr", authenticateToken, ocrRoutes);
 app.use("/api/places", authenticateToken, placesRoutes);
-app.use("/api/openai", authenticateToken, openaiRoutes);
+app.use("/api/gemini", authenticateToken, geminiRoutes);
 
 // ─── Start ──────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🚀 Backend running on http://localhost:${PORT}`);
+  console.log(`[System] Services initialized and ready.`);
 });
