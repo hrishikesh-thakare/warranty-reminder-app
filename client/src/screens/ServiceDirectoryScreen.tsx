@@ -17,10 +17,11 @@ import { collection, getDocs, query, where, getDoc, doc } from "firebase/firesto
 import { ServiceContact } from "../types";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { Phone, Globe, MapPin, ChevronDown, ChevronUp, Headphones, Mail } from "lucide-react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Button } from "../components/ui/Button";
 
 export const ServiceDirectoryScreen = () => {
+  const navigation = useNavigation<any>();
   const [contacts, setContacts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -104,22 +105,11 @@ export const ServiceDirectoryScreen = () => {
     }
   };
 
-  const findNearbyServiceCenters = () => {
-    // Open Google Maps with a generic query for service centers
-    const schema = Platform.select({ ios: 'maps:0,0?q=', android: 'geo:0,0?q=' });
-    const latLng = '';
-    const label = 'Authorized Service Centers';
-    const query = 'electronics service center';
-    const url = Platform.select({
-      ios: `${schema}${label}@${latLng}`,
-      android: `${schema}${query}`
+  const findNearbyServiceCenters = (brand: string, productName?: string) => {
+    navigation.navigate("ServiceCenterMap", {
+      brand: brand,
+      product: productName
     });
-
-    if (url) {
-      Linking.openURL(url);
-    } else {
-      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
-    }
   };
 
   const onRefresh = useCallback(() => {
@@ -180,22 +170,29 @@ export const ServiceDirectoryScreen = () => {
       <View style={styles.actions}>
         {item.phone && (
           <TouchableOpacity style={styles.actionButton} onPress={() => Linking.openURL(`tel:${item.phone}`)}>
-            <Phone size={16} color={COLORS.primary} />
+            <Phone size={14} color={COLORS.primary} />
             <Text style={styles.actionText}>Call</Text>
           </TouchableOpacity>
         )}
         {item.email && (
           <TouchableOpacity style={styles.actionButton} onPress={() => Linking.openURL(`mailto:${item.email}`)}>
-            <Mail size={16} color={COLORS.primary} />
+            <Mail size={14} color={COLORS.primary} />
             <Text style={styles.actionText}>Email</Text>
           </TouchableOpacity>
         )}
         {item.website && (
           <TouchableOpacity style={styles.actionButton} onPress={() => openLink(item.website)}>
-            <Globe size={16} color={COLORS.primary} />
+            <Globe size={14} color={COLORS.primary} />
             <Text style={styles.actionText}>Website</Text>
           </TouchableOpacity>
         )}
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={() => findNearbyServiceCenters(item.manufacturer || item.products?.brand, item.products?.name)}
+        >
+          <MapPin size={14} color={COLORS.primary} />
+          <Text style={styles.actionText}>Nearby Centers</Text>
+        </TouchableOpacity>
         {item.address && (
           <TouchableOpacity
             style={styles.actionButton}
@@ -208,7 +205,7 @@ export const ServiceDirectoryScreen = () => {
               if (url) Linking.openURL(url);
             }}
           >
-            <MapPin size={16} color={COLORS.primary} />
+            <MapPin size={14} color={COLORS.primary} />
             <Text style={styles.actionText}>Map</Text>
           </TouchableOpacity>
         )}
@@ -222,13 +219,7 @@ export const ServiceDirectoryScreen = () => {
         <Text style={styles.title}>Service Directory</Text>
         <Text style={styles.subtitle}>{contacts.length} contacts</Text>
       </View>
-      <View style={{ padding: SPACING.l, paddingBottom: 0 }}>
-        <Button
-          title="Find Nearby Service Centers"
-          onPress={findNearbyServiceCenters}
-          icon={<MapPin size={18} color={COLORS.white} />}
-        />
-      </View>
+
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={COLORS.primary} />
@@ -347,6 +338,7 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: "row",
     gap: SPACING.s,
+    flexWrap: "wrap",
   },
   actionButton: {
     flexDirection: "row",

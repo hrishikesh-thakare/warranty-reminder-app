@@ -151,14 +151,17 @@ export const OCRScannerScreen = ({ navigation }: any) => {
   // ─── Use Results → Navigate to AddProduct pre-filled ──
   const handleUseResult = () => {
     if (!result) return;
-    navigation.navigate("AddProduct", {
-      prefill: {
-        name: result.productName,
-        brand: result.brand,
-        purchase_date: result.purchaseDate,
-        seller_name: result.sellerName,
-        total_amount: result.totalAmount,
-        invoice_number: result.invoiceNumber,
+    navigation.navigate("MainApp", {
+      screen: "AddProduct",
+      params: {
+        prefill: {
+          name: result.productName,
+          brand: result.brand,
+          purchase_date: result.purchaseDate,
+          seller_name: result.sellerName,
+          total_amount: result.totalAmount,
+          invoice_number: result.invoiceNumber,
+        },
       },
     });
   };

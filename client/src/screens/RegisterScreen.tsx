@@ -16,6 +16,7 @@ import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { ArrowLeft, User, Phone } from "lucide-react-native";
+import { GoogleLogin } from "../components/GoogleLogin";
 
 export const RegisterScreen = ({ navigation }: any) => {
   const [name, setName] = useState("");
@@ -143,6 +144,8 @@ export const RegisterScreen = ({ navigation }: any) => {
               error={confirmError}
             />
             <Button title="Create Account" onPress={handleRegister} loading={loading} size="large" />
+
+            <GoogleLogin loading={loading} />
           </View>
 
           <View style={styles.footer}>

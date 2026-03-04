@@ -15,6 +15,7 @@ import { auth } from "../services/firebase";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { ShieldCheck } from "lucide-react-native";
+import { GoogleLogin } from "../components/GoogleLogin";
 
 export const LoginScreen = ({ navigation }: any) => {
   const [email, setEmail] = useState("");
@@ -94,6 +95,8 @@ export const LoginScreen = ({ navigation }: any) => {
             </TouchableOpacity>
 
             <Button title="Sign In" onPress={handleLogin} loading={loading} size="large" />
+
+            <GoogleLogin loading={loading} />
           </View>
 
           <View style={styles.footer}>
