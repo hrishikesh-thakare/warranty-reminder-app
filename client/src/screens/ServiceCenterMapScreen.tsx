@@ -1,18 +1,21 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ActivityIndicator,
-  Alert,
   TouchableOpacity,
   Linking,
   Platform,
   FlatList,
   StatusBar,
+  Dimensions,
+  Animated,
+  PanResponder,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
+import MapView, { Marker, PROVIDER_GOOGLE, Region } from "react-native-maps";
 import {
   ChevronLeft,
   MapPin,
@@ -22,6 +25,8 @@ import {
   Navigation,
   Clock,
   ExternalLink,
+  Plus,
+  Minus,
 } from "lucide-react-native";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import {
@@ -29,6 +34,8 @@ import {
   ServiceCenter,
   PlaceDetails,
 } from "../services/placesService";
+
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 // Helper function to calculate straight-line distance (in km) using Haversine formula
 const getDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -58,6 +65,71 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
   const [details, setDetails] = useState<PlaceDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mapRef = useRef<MapView>(null);
+  const listRef = useRef<FlatList>(null);
+  const [currentRegion, setCurrentRegion] = useState<Region | null>(null);
+
+  // In-memory cache: place_id → PlaceDetails (persists for the lifetime of this screen)
+  const detailsCache = useRef<Map<string, PlaceDetails>>(new Map()).current;
+
+  // ─── Swipe-to-dismiss for detail card ─────────────────
+  const cardTranslateY = useRef(new Animated.Value(400)).current;
+
+  const dismissCard = useCallback(() => {
+    Animated.timing(cardTranslateY, {
+      toValue: 600,
+      duration: 280,
+      useNativeDriver: true,
+    }).start(() => {
+      setSelected(null);
+      setDetails(null);
+      cardTranslateY.setValue(400); // reset for next time
+    });
+  }, [cardTranslateY]);
+
+  // Slide in whenever details arrive
+  useEffect(() => {
+    if (details) {
+      cardTranslateY.setValue(400);
+      Animated.spring(cardTranslateY, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 4,
+      }).start();
+    }
+  }, [details]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      // Only claim gesture when moving downward — this lets taps on buttons pass through
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) cardTranslateY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 80 || g.vy > 0.8) {
+          // Dismiss
+          Animated.timing(cardTranslateY, {
+            toValue: 600,
+            duration: 220,
+            useNativeDriver: true,
+          }).start(() => {
+            setSelected(null);
+            setDetails(null);
+            cardTranslateY.setValue(400);
+          });
+        } else {
+          // Snap back
+          Animated.spring(cardTranslateY, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 6,
+          }).start();
+        }
+      },
+    })
+  ).current;
 
   // ─── Load location & fetch centers ────────────────────
   useEffect(() => {
@@ -70,9 +142,25 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
           return;
         }
 
-        const loc = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
+        const servicesEnabled = await Location.hasServicesEnabledAsync();
+        if (!servicesEnabled) {
+          setError("Location services are disabled on your device. Please turn them on in your Settings to find nearby service centers.");
+          setLoading(false);
+          return;
+        }
+
+        // Use last known position first as getCurrentPositionAsync often throws on Android emulators without a GPS fix
+        let loc = null;
+        try {
+          loc = await Location.getLastKnownPositionAsync({});
+        } catch (e) { }
+
+        if (!loc) {
+          // If no last known position, try to get current
+          loc = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+        }
         const { latitude, longitude } = loc.coords;
         setUserLat(latitude);
         setUserLng(longitude);
@@ -97,7 +185,7 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         // Make the error user friendly
         const errMsg = err.message || "";
         if (errMsg.includes("Location provider is unavailable") || errMsg.includes("location is unavailable")) {
-          setError("Location services are disabled on your device. Please turn them on in your Settings to find nearby service centers.");
+          setError("Current location is temporarily unavailable. If you are on an emulator, please manually open the emulator location settings and set an active location (e.g. Mumbai) so the GPS can get a fix.");
         } else {
           setError(errMsg || "Failed to find service centers nearby.");
         }
@@ -108,12 +196,36 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
   }, [brand, product]);
 
   // ─── Load details for selected center ─────────────────
-  const handleSelectCenter = async (center: ServiceCenter) => {
+  const handleSelectCenter = async (center: ServiceCenter, fromMarker = false) => {
     setSelected(center);
     setDetails(null);
     setDetailsLoading(true);
+
+    // Pan the map to the selected center
+    mapRef.current?.animateToRegion({
+      latitude: center.lat,
+      longitude: center.lng,
+      latitudeDelta: 0.02,
+      longitudeDelta: 0.02,
+    }, 500);
+
+    // Scroll list to the selected item if triggered from a marker
+    if (fromMarker) {
+      const idx = centers.findIndex(c => c.place_id === center.place_id);
+      if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0 });
+    }
+
     try {
+      // ── Check cache first ─────────────────────────────────
+      const cached = detailsCache.get(center.place_id);
+      if (cached) {
+        setDetails(cached);
+        setDetailsLoading(false);
+        return;
+      }
+      // ── Cache miss: fetch from API ──────────────────────────
       const d = await placesService.getDetails(center.place_id);
+      detailsCache.set(center.place_id, d); // store in cache
       setDetails(d);
     } catch (err) {
       console.warn("Failed to load place details:", err);
@@ -233,6 +345,43 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
     );
   }
 
+  // ─── Compute initial map region ───────────────────────
+  const mapRegion: Region | undefined = userLat && userLng ? {
+    latitude: userLat,
+    longitude: userLng,
+    latitudeDelta: 0.08,
+    longitudeDelta: 0.08,
+  } : undefined;
+
+  // ─── Zoom helpers ──────────────────────────────────────
+  const handleZoom = (direction: "in" | "out") => {
+    const region = currentRegion || mapRegion;
+    if (!region) return;
+    const factor = direction === "in" ? 0.5 : 2;
+    const newRegion: Region = {
+      ...region,
+      latitudeDelta: region.latitudeDelta * factor,
+      longitudeDelta: region.longitudeDelta * factor,
+    };
+    mapRef.current?.animateToRegion(newRegion, 300);
+    setCurrentRegion(newRegion);
+  };
+
+  // ─── Open full map in Google Maps app ─────────────────
+  const openMapInGoogleMaps = () => {
+    const region = currentRegion || mapRegion;
+    if (!region) return;
+    const url = Platform.select({
+      ios: `comgooglemaps://?center=${region.latitude},${region.longitude}&zoom=14`,
+      android: `geo:${region.latitude},${region.longitude}?z=14`,
+      default: `https://www.google.com/maps/@${region.latitude},${region.longitude},14z`,
+    });
+    Linking.openURL(url).catch(() => {
+      // Fallback to web if app isn't installed
+      Linking.openURL(`https://www.google.com/maps/@${region.latitude},${region.longitude},14z`);
+    });
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
@@ -250,8 +399,46 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         </View>
       </View>
 
+      {/* ── Map Preview ────────────────────────────── */}
+      {mapRegion && (
+        <View style={styles.mapContainer}>
+          <MapView
+            ref={mapRef}
+            provider={PROVIDER_GOOGLE}
+            style={styles.map}
+            initialRegion={mapRegion}
+            showsUserLocation
+            showsMyLocationButton={false}
+            onRegionChangeComplete={(region) => setCurrentRegion(region)}
+          >
+            {centers.map((center) => (
+              <Marker
+                key={center.place_id}
+                coordinate={{ latitude: center.lat, longitude: center.lng }}
+                title={center.name}
+                description={center.address}
+                pinColor={selected?.place_id === center.place_id ? COLORS.primary : "#E63946"}
+                onPress={() => handleSelectCenter(center, true)}
+              />
+            ))}
+          </MapView>
+
+          {/* Zoom controls */}
+          <View style={styles.mapControls}>
+            <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("in")}>
+              <Plus size={18} color={COLORS.text} />
+            </TouchableOpacity>
+            <View style={styles.mapControlDivider} />
+            <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("out")}>
+              <Minus size={18} color={COLORS.text} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
       {/* Centers List */}
       <FlatList
+        ref={listRef}
         data={centers}
         keyExtractor={(item) => item.place_id}
         contentContainerStyle={styles.listContent}
@@ -269,10 +456,25 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         ListFooterComponent={<View style={{ height: 20 }} />}
       />
 
-      {/* Detail Card (when a center is selected) */}
+      {/* Backdrop to dismiss detail card when tapping outside */}
+      {(selected && (details || detailsLoading)) && (
+        <TouchableOpacity
+          style={styles.detailBackdrop}
+          activeOpacity={1}
+          onPress={dismissCard}
+        />
+      )}
+
+      {/* Detail Card — swipe down anywhere on the card to dismiss */}
       {selected && details && (
-        <View style={styles.detailCard}>
-          <View style={styles.detailHandle} />
+        <Animated.View
+          style={[styles.detailCard, { transform: [{ translateY: cardTranslateY }] }]}
+          {...panResponder.panHandlers}
+        >
+          {/* Visual drag handle pill */}
+          <View style={styles.detailCardHeader}>
+            <View style={styles.detailHandle} />
+          </View>
           <Text style={styles.detailName}>{details.name}</Text>
           <Text style={styles.detailAddress}>{details.address}</Text>
 
@@ -333,7 +535,7 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
               ))}
             </View>
           )}
-        </View>
+        </Animated.View>
       )}
 
       {selected && detailsLoading && (
@@ -381,6 +583,65 @@ const styles = StyleSheet.create({
     maxWidth: WEB_MAX_WIDTH,
     width: "100%",
     alignSelf: "center",
+  },
+
+  // Map
+  mapContainer: {
+    height: 220,
+    width: "100%",
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    position: "relative",
+  },
+  map: {
+    flex: 1,
+  },
+  // tap overlay — sits on top of the map but below zoom controls
+  // so that tapping blank map areas triggers openMapInGoogleMaps
+  mapTapOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1,
+  },
+  // Zoom control pill
+  mapControls: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.m,
+    overflow: "hidden",
+    zIndex: 10,
+    ...SHADOW.md,
+  },
+  mapControlBtn: {
+    width: 38,
+    height: 38,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  mapControlDivider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginHorizontal: 6,
+  },
+  // Open in Maps badge
+  openInMapsBtn: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    zIndex: 10,
+  },
+  openInMapsText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.white,
   },
 
   // Loading
@@ -618,5 +879,38 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginLeft: 22,
     lineHeight: 20,
+  },
+
+  // Dismiss backdrop behind the detail card
+  detailBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 8,
+  },
+
+  // Detail card header row - large grab zone for swipe dismiss
+  detailCardHeader: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 12,
+    paddingBottom: 16,
+    marginHorizontal: -SPACING.l, // stretch edge-to-edge
+    paddingHorizontal: SPACING.l,
+  },
+  detailCloseBtn: {
+    position: "absolute",
+    right: 0,
+    top: -4,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  detailCloseBtnText: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+    lineHeight: 16,
   },
 });
