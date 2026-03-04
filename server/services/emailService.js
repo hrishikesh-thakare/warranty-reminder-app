@@ -27,7 +27,7 @@ const sendEmail = async (to, subject, text, html) => {
 
   try {
     const info = await transporter.sendMail({
-      from: process.env.SMTP_FROM || `"Warranty Reminder" <${process.env.SMTP_USER}>`,
+      from: process.env.SMTP_FROM || `"Xpire" <${process.env.SMTP_USER}>`,
       to,
       subject,
       text,

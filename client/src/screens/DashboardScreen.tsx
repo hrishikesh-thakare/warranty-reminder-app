@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { ProductCard } from "../components/ProductCard";
 import { productService } from "../services/productService";
+import { auth } from "../services/firebase";
 import { Product } from "../types";
 import { useFocusEffect } from "@react-navigation/native";
 import {
@@ -110,7 +111,7 @@ export const DashboardScreen = ({ navigation }: any) => {
     <View>
       <View style={styles.header}>
         <View>
-          <Text style={styles.greeting}>Overview</Text>
+          <Text style={styles.greeting}>Hello, {auth.currentUser?.displayName || "Overview"}</Text>
           <Text style={styles.title}>My Warranties</Text>
         </View>
         <TouchableOpacity
@@ -261,8 +262,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: SPACING.l,
-    paddingTop: SPACING.m,
-    paddingBottom: SPACING.s,
+    paddingVertical: SPACING.m,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.background,
   },
   greeting: {
     fontSize: 13,

@@ -16,7 +16,7 @@ import { db, auth } from "../services/firebase";
 import { collection, getDocs, query, where, getDoc, doc } from "firebase/firestore";
 import { ServiceContact } from "../types";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
-import { Phone, Globe, MapPin, ChevronDown, ChevronUp, Headphones } from "lucide-react-native";
+import { Phone, Globe, MapPin, ChevronDown, ChevronUp, Headphones, Mail } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Button } from "../components/ui/Button";
 
@@ -79,6 +79,7 @@ export const ServiceDirectoryScreen = () => {
         (item: any) =>
           (item.phone && item.phone.trim().length > 0) ||
           (item.website && item.website.trim().length > 0) ||
+          (item.email && item.email.trim().length > 0) ||
           (item.address && item.address.trim().length > 0)
       );
 
@@ -183,6 +184,12 @@ export const ServiceDirectoryScreen = () => {
             <Text style={styles.actionText}>Call</Text>
           </TouchableOpacity>
         )}
+        {item.email && (
+          <TouchableOpacity style={styles.actionButton} onPress={() => Linking.openURL(`mailto:${item.email}`)}>
+            <Mail size={16} color={COLORS.primary} />
+            <Text style={styles.actionText}>Email</Text>
+          </TouchableOpacity>
+        )}
         {item.website && (
           <TouchableOpacity style={styles.actionButton} onPress={() => openLink(item.website)}>
             <Globe size={16} color={COLORS.primary} />
@@ -265,8 +272,10 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: SPACING.l,
-    paddingTop: SPACING.m,
-    paddingBottom: SPACING.s,
+    paddingVertical: SPACING.m,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.background,
   },
   title: {
     fontSize: 24,

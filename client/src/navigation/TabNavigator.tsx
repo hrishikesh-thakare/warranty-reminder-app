@@ -7,7 +7,7 @@ import { ServiceDirectoryScreen } from "../screens/ServiceDirectoryScreen";
 import { DigiLockerScreen } from "../screens/DigiLockerScreen";
 import { ProfileScreen } from "../screens/ProfileScreen";
 import { OCRScannerScreen } from "../screens/OCRScannerScreen";
-import { Home, PlusCircle, User, Lock, Globe, ScanLine } from "lucide-react-native";
+import { Home, PlusCircle, User, Lock, Globe } from "lucide-react-native";
 import { COLORS, SPACING, RADIUS } from "../constants/theme";
 
 const Tab = createBottomTabNavigator();
@@ -63,14 +63,6 @@ export const TabNavigator = () => {
         }}
       />
       <Tab.Screen
-        name="Scan"
-        component={OCRScannerScreen}
-        options={{
-          tabBarLabel: "Scan",
-          tabBarIcon: ({ color, size }) => <ScanLine color={color} size={size - 2} />,
-        }}
-      />
-      <Tab.Screen
         name="Locker"
         component={DigiLockerScreen}
         options={{
@@ -97,3 +89,4 @@ export const TabNavigator = () => {
     </Tab.Navigator>
   );
 };
+

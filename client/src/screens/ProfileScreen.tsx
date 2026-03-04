@@ -68,6 +68,9 @@ export const ProfileScreen = ({ navigation }: any) => {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Profile</Text>
+      </View>
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
@@ -79,6 +82,7 @@ export const ProfileScreen = ({ navigation }: any) => {
               <User size={28} color={COLORS.primary} />
             </View>
           </View>
+          <Text style={styles.userName}>{user?.displayName || "Anonymous User"}</Text>
           <Text style={styles.email}>{user?.email || "user@example.com"}</Text>
           <View style={styles.emailBadge}>
             <Mail size={12} color={COLORS.textSecondary} />
@@ -132,6 +136,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  header: {
+    paddingHorizontal: SPACING.l,
+    paddingVertical: SPACING.m,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.background,
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
   scroll: {
     padding: SPACING.l,
     maxWidth: WEB_MAX_WIDTH,
@@ -157,11 +173,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  email: {
-    fontSize: 16,
-    fontWeight: "600",
+  userName: {
+    fontSize: 20,
+    fontWeight: "700",
     color: COLORS.text,
-    marginBottom: SPACING.xs,
+    marginBottom: 2,
+  },
+  email: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.m,
   },
   emailBadge: {
     flexDirection: "row",

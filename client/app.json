@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "warranty-reminder",
-    "slug": "warranty-reminder",
+    "name": "Xpire",
+    "slug": "xpire",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

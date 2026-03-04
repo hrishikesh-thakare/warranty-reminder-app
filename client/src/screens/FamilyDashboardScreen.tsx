@@ -24,6 +24,7 @@ import {
     Plus,
     X,
     ShieldCheck,
+    ChevronLeft,
     UserPlus,
     LogOut,
     Edit,
@@ -106,7 +107,7 @@ export const FamilyDashboardScreen = ({ navigation }: any) => {
         }
         setActionLoading(true);
         try {
-            await familyService.inviteMember(family.id, inviteEmail.trim().toLowerCase());
+            await familyService.inviteMember(family.id, inviteEmail.trim().toLowerCase(), family.name);
             await loadFamilyData(false);
             setModalVisible(false);
             setInviteEmail("");
@@ -347,7 +348,10 @@ export const FamilyDashboardScreen = ({ navigation }: any) => {
         <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
             {/* Header */}
             <View style={styles.header}>
-                <View>
+                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+                    <ChevronLeft size={24} color={COLORS.text} />
+                </TouchableOpacity>
+                <View style={styles.headerContent}>
                     <Text style={styles.headerTitle}>{family.name}</Text>
                     <Text style={styles.headerSubtitle}>{members.length} Members</Text>
                 </View>
@@ -580,15 +584,23 @@ const styles = StyleSheet.create({
     },
     header: {
         flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
         paddingHorizontal: SPACING.l,
         paddingVertical: SPACING.m,
         borderBottomWidth: 1,
         borderBottomColor: COLORS.border,
+        backgroundColor: COLORS.background,
+    },
+    backBtn: {
+        padding: SPACING.s,
+        marginLeft: -SPACING.s,
+        marginRight: SPACING.s,
+    },
+    headerContent: {
+        flex: 1,
     },
     headerTitle: {
-        fontSize: 22,
+        fontSize: 18,
         fontWeight: "700",
         color: COLORS.text,
     },
@@ -609,7 +621,7 @@ const styles = StyleSheet.create({
         alignSelf: "center",
     },
     section: {
-        marginBottom: SPACING.l,
+        marginBottom: SPACING.xl,
     },
     sectionTitle: {
         fontSize: 15,

@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, Alert, ActivityIndicator, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { COLORS, SPACING } from "../constants/theme";
+import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { Button } from "../components/ui/Button";
 import { familyService } from "../services/familyService";
+import { ChevronLeft, X, Users, Compass } from "lucide-react-native";
 
 export const JoinFamilyScreen = ({ route, navigation, invitation: propInvitation, onComplete }: any) => {
     const invitation = propInvitation || route?.params?.invitation;
@@ -37,8 +38,19 @@ export const JoinFamilyScreen = ({ route, navigation, invitation: propInvitation
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+            <View style={styles.header}>
+                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+                    <ChevronLeft size={24} color={COLORS.text} />
+                </TouchableOpacity>
+                <Text style={styles.headerTitle}>Invitation</Text>
+                <View style={{ width: 40 }} />
+            </View>
+
             <View style={styles.content}>
+                <View style={styles.iconCircle}>
+                    <Users size={48} color={COLORS.primary} />
+                </View>
                 <Text style={styles.title}>Family Invitation</Text>
 
                 <View style={styles.card}>
@@ -81,39 +93,66 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: COLORS.background,
     },
+    header: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: SPACING.l,
+        paddingVertical: SPACING.m,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.border,
+    },
+    backBtn: {
+        padding: SPACING.s,
+        marginLeft: -SPACING.s,
+    },
+    headerTitle: {
+        fontSize: 18,
+        fontWeight: "700",
+        color: COLORS.text,
+    },
     content: {
         flex: 1,
-        padding: SPACING.l,
+        padding: SPACING.xl,
         justifyContent: "center",
+        maxWidth: WEB_MAX_WIDTH,
+        width: "100%",
+        alignSelf: "center",
+    },
+    iconCircle: {
+        width: 88,
+        height: 88,
+        borderRadius: 44,
+        backgroundColor: COLORS.primaryLight,
+        justifyContent: "center",
+        alignItems: "center",
+        alignSelf: "center",
+        marginBottom: SPACING.l,
     },
     title: {
-        fontSize: 28,
-        fontWeight: "bold",
+        fontSize: 26,
+        fontWeight: "800",
         color: COLORS.text,
-        textAlign: "center",
-        marginBottom: SPACING.xl,
-    },
-    card: {
-        backgroundColor: COLORS.card,
-        padding: SPACING.l,
-        borderRadius: 16,
-        alignItems: "center",
-        marginBottom: SPACING.xl,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
-    },
-    message: {
-        fontSize: 16,
-        color: COLORS.textSecondary,
         textAlign: "center",
         marginBottom: SPACING.m,
     },
+    card: {
+        backgroundColor: COLORS.card,
+        padding: SPACING.xl,
+        borderRadius: RADIUS.xl,
+        alignItems: "center",
+        marginBottom: SPACING.xxl,
+        ...SHADOW.md,
+    },
+    message: {
+        fontSize: 15,
+        color: COLORS.textSecondary,
+        textAlign: "center",
+        marginBottom: SPACING.s,
+    },
     familyName: {
-        fontSize: 22,
-        fontWeight: "bold",
+        fontSize: 24,
+        fontWeight: "800",
         color: COLORS.primary,
         textAlign: "center",
         marginBottom: SPACING.m,
@@ -122,6 +161,7 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: COLORS.textSecondary,
         textAlign: "center",
+        lineHeight: 20,
     },
     actions: {
         gap: SPACING.m,

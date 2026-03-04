@@ -60,7 +60,7 @@ export const LoginScreen = ({ navigation }: any) => {
             <View style={styles.logoCircle}>
               <ShieldCheck size={28} color={COLORS.white} />
             </View>
-            <Text style={styles.appName}>WarrantyVault</Text>
+            <Text style={styles.appName}>Xpire</Text>
             <Text style={styles.tagline}>Your warranties, organized.</Text>
           </View>
 

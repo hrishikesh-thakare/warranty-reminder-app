@@ -34,7 +34,6 @@ import {
   AlertCircle,
   CheckCircle,
   Clock,
-  Sparkles,
   X,
   Copy,
   Mail,
@@ -73,7 +72,13 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
       body = lines.slice(1).join("\n").trim();
     }
 
-    const mailtoUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const recipient = contact?.email || "";
+    const subjectParam = encodeURIComponent(subject);
+    const bodyParam = encodeURIComponent(body);
+    const mailtoUrl = `mailto:${recipient}?subject=${subjectParam}&body=${bodyParam}`;
+
+    console.log(`[Email] Opening mail client - Recipient: "${recipient}", URL: "${mailtoUrl}"`);
+
     Linking.openURL(mailtoUrl).catch(() => {
       Alert.alert("Error", "Could not open email app. Please copy the text manually.");
     });
@@ -92,6 +97,9 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
       const token = await auth.currentUser?.getIdToken();
       const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
 
+      const pDate = product.purchase_date ? parseISO(product.purchase_date) : new Date();
+      const eDate = parseISO(product.expiry_date);
+
       const response = await fetch(`${BACKEND_URL}/api/gemini/claim-email`, {
         method: "POST",
         headers: {
@@ -102,8 +110,8 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
           product: {
             name: product.name,
             brand: product.brand,
-            purchase_date: format(purchaseDate, "yyyy-MM-dd"),
-            expiry_date: format(expiryDate, "yyyy-MM-dd"),
+            purchase_date: format(pDate, "yyyy-MM-dd"),
+            expiry_date: format(eDate, "yyyy-MM-dd"),
           },
           issue: issueDescription,
         }),
@@ -225,6 +233,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
   const daysLeft = differenceInDays(expiryDate, new Date());
   const purchaseDate = product.purchase_date ? parseISO(product.purchase_date) : new Date();
   const contact = (product as any).service_contacts?.[0];
+  console.log(`[ProductDetail] Contact for ${product.name}:`, contact);
 
   const getStatusColor = () => {
     if (daysLeft < 0) return COLORS.danger;
@@ -364,7 +373,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
         </View>
 
         {/* Support Info */}
-        {(contact?.phone || contact?.website || contact?.address) && (
+        {(contact?.phone || contact?.website || contact?.address || contact?.email) && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Support Contact</Text>
             <View style={styles.infoCard}>
@@ -372,6 +381,12 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
                 <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL(`tel:${contact.phone}`)}>
                   <View style={styles.contactIcon}><Phone size={16} color={COLORS.primary} /></View>
                   <Text style={styles.contactText}>{contact.phone}</Text>
+                </TouchableOpacity>
+              )}
+              {contact.email && (
+                <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL(`mailto:${contact.email}`)}>
+                  <View style={styles.contactIcon}><Mail size={16} color={COLORS.primary} /></View>
+                  <Text style={styles.contactText}>{contact.email}</Text>
                 </TouchableOpacity>
               )}
               {contact.website && (
@@ -413,7 +428,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
           <Button
             title="Generate Claim Email (AI)"
             variant="primary"
-            icon={<Sparkles size={18} color={COLORS.white} />}
+            icon={<Mail size={18} color={COLORS.white} />}
             onPress={() => setShowIssueInput(true)}
           />
         </View>
@@ -531,7 +546,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   scrollContent: {
-    padding: SPACING.l,
+    padding: SPACING.xl,
     maxWidth: WEB_MAX_WIDTH,
     width: "100%",
     alignSelf: "center",
@@ -566,7 +581,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   section: {
-    marginBottom: SPACING.l,
+    marginBottom: SPACING.xl,
   },
   sectionTitle: {
     fontSize: 16,

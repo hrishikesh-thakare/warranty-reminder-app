@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
     color: COLORS.text,
   },
   scrollContent: {
-    padding: SPACING.l,
+    padding: SPACING.xl,
     paddingBottom: 100,
     maxWidth: WEB_MAX_WIDTH,
     width: "100%",

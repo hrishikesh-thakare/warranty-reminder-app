@@ -20,7 +20,7 @@ export const productService = {
 
     // Get user's family_id first
     const userDoc = await getDoc(doc(db, "users", user.uid));
-    const familyId = userDoc.exists() ? userDoc.data().family_id : null;
+    const familyId = userDoc.exists() ? (userDoc.data().family_id || null) : null;
 
     let q;
     if (familyId) {
@@ -70,14 +70,14 @@ export const productService = {
 
   addProduct: async (
     product: Omit<Product, "id" | "created_at" | "user_id" | "family_id" | "added_by_email">,
-    contact?: { phone?: string; website?: string; address?: string },
+    contact?: { phone?: string; email?: string; website?: string; address?: string },
   ) => {
     const user = auth.currentUser;
     if (!user) throw new Error("No authenticated user");
 
     // Get user's family_id
     const userDoc = await getDoc(doc(db, "users", user.uid));
-    const familyId = userDoc.exists() ? userDoc.data().family_id : null;
+    const familyId = userDoc.exists() ? (userDoc.data().family_id || null) : null;
 
     const productData = {
       ...product,
@@ -90,14 +90,40 @@ export const productService = {
     const docRef = await addDoc(collection(db, "products"), productData);
     const newProduct = { id: docRef.id, ...productData } as Product;
 
-    if (contact && (contact.phone || contact.website || contact.address)) {
+    // If user provided manual contact details, save them directly
+    const hasManualContact = contact && (contact.phone || contact.email || contact.website || contact.address);
+
+    if (hasManualContact) {
       await addDoc(collection(db, "service_contacts"), {
         product_id: docRef.id,
         manufacturer: product.brand,
-        phone: contact.phone,
-        website: contact.website,
-        address: contact.address,
+        phone: contact.phone || "",
+        email: contact.email || "",
+        website: contact.website || "",
+        address: contact.address || "",
       });
+    } else if (product.brand) {
+      // Auto-fetch brand support info from backend (non-blocking)
+      try {
+        const { brandSupportService } = await import("./brandSupportService");
+        const supportInfo = await brandSupportService.lookup(product.brand);
+
+        if (supportInfo.support_phone || supportInfo.support_website || supportInfo.support_email) {
+          await addDoc(collection(db, "service_contacts"), {
+            product_id: docRef.id,
+            manufacturer: product.brand,
+            phone: supportInfo.support_phone || "",
+            email: supportInfo.support_email || "",
+            website: supportInfo.support_website || "",
+            address: "",
+            auto_fetched: true,
+          });
+          console.log(`[ProductService] Auto-fetched support info for "${product.brand}"`);
+        }
+      } catch (err) {
+        // Don't fail the product creation if auto-fetch fails
+        console.warn("[ProductService] Auto-fetch brand support failed:", err);
+      }
     }
 
     return newProduct;
@@ -179,7 +205,7 @@ export const productService = {
   updateProduct: async (
     id: string,
     updates: Partial<Product>,
-    contact?: { phone?: string; website?: string; address?: string },
+    contact?: { phone?: string; email?: string; website?: string; address?: string },
   ) => {
     const productRef = doc(db, "products", id);
     await updateDoc(productRef, updates);
@@ -188,10 +214,11 @@ export const productService = {
       const q = query(collection(db, "service_contacts"), where("product_id", "==", id));
       const querySnapshot = await getDocs(q);
 
-      const contactData = {
-        phone: contact.phone,
-        website: contact.website,
-        address: contact.address,
+      const contactData: any = {
+        phone: contact.phone || "",
+        email: contact.email || "",
+        website: contact.website || "",
+        address: contact.address || "",
       };
 
       if (updates.brand) {

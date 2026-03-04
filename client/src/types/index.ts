@@ -22,6 +22,7 @@ export interface ServiceContact {
   product_id: string;
   manufacturer: string;
   phone?: string;
+  email?: string;
   website?: string;
   address?: string;
   notes?: string;

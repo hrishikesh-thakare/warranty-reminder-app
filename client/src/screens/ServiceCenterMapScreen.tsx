@@ -71,8 +71,15 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         );
         setCenters(results);
       } catch (err: any) {
-        console.error("[ServiceCenterMap]", err);
-        setError(err.message || "Failed to find service centers.");
+        console.log("[ServiceCenterMap] Location unavailable, handled gracefully:", err.message);
+
+        // Make the error user friendly
+        const errMsg = err.message || "";
+        if (errMsg.includes("Location provider is unavailable") || errMsg.includes("location is unavailable")) {
+          setError("Location services are disabled on your device. Please turn them on in your Settings to find nearby service centers.");
+        } else {
+          setError(errMsg || "Failed to find service centers nearby.");
+        }
       } finally {
         setLoading(false);
       }

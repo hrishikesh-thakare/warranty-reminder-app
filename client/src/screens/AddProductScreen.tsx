@@ -28,6 +28,7 @@ import {
   X,
   ChevronLeft,
   Image as ImageIcon,
+  ScanLine,
 } from "lucide-react-native";
 import { productService } from "../services/productService";
 import { notificationService } from "../services/notificationService";
@@ -45,10 +46,6 @@ export const AddProductScreen = ({ navigation }: any) => {
   const [invoiceUri, setInvoiceUri] = useState<string | null>(null);
   const [warrantyCardUri, setWarrantyCardUri] = useState<string | null>(null);
 
-  // Service Info
-  const [phone, setPhone] = useState("");
-  const [website, setWebsite] = useState("");
-  const [address, setAddress] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -220,8 +217,7 @@ export const AddProductScreen = ({ navigation }: any) => {
           expiry_date: expiryDate.toISOString(),
           invoice_url: invoiceUrl,
           warranty_card_url: warrantyCardUrl,
-        },
-        { phone: phone.trim(), website: website.trim(), address: address.trim() }
+        }
       );
 
       // Schedule notifications on creation
@@ -235,7 +231,8 @@ export const AddProductScreen = ({ navigation }: any) => {
         console.warn("Could not schedule notifications:", e);
       }
 
-      Alert.alert("Success", "Product added successfully!");
+      const successMsg = "Product added! Support details were auto-fetched for " + brand.trim() + ".";
+      Alert.alert("Success", successMsg);
       navigation.goBack();
     } catch (error: any) {
       Alert.alert("Error", error.message || "Failed to save product.");
@@ -268,6 +265,21 @@ export const AddProductScreen = ({ navigation }: any) => {
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          {/* AI Scan Entry Point */}
+          <TouchableOpacity
+            style={styles.aiScanBox}
+            onPress={() => navigation.navigate("OCRScanner")}
+          >
+            <View style={styles.aiScanIcon}>
+              <ScanLine size={24} color={COLORS.white} />
+            </View>
+            <View style={styles.aiScanContent}>
+              <Text style={styles.aiScanTitle}>Smart Scan with AI</Text>
+              <Text style={styles.aiScanSubtitle}>Scan receipt to auto-fill product details</Text>
+            </View>
+            <ScanLine size={20} color={COLORS.primary} />
+          </TouchableOpacity>
+
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Product Details</Text>
             <Input label="Product Name" placeholder="e.g. MacBook Pro M3" value={name} onChangeText={setName} />
@@ -333,11 +345,7 @@ export const AddProductScreen = ({ navigation }: any) => {
             </View>
           </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Support Details (Optional)</Text>
-            <Input label="Support Phone" placeholder="+1 800..." value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-            <Input label="Website" placeholder="support.example.com" value={website} onChangeText={setWebsite} autoCapitalize="none" keyboardType="url" />
-          </View>
+
 
           <View style={styles.footer}>
             <Button title="Save Product" onPress={handleSubmit} loading={loading} size="large" />
@@ -372,7 +380,7 @@ const styles = StyleSheet.create({
     color: COLORS.text,
   },
   scrollContent: {
-    padding: SPACING.l,
+    padding: SPACING.xl,
     paddingBottom: 100,
     maxWidth: WEB_MAX_WIDTH,
     width: "100%",
@@ -380,6 +388,39 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: SPACING.xl,
+  },
+  aiScanBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.l,
+    padding: SPACING.m,
+    marginBottom: SPACING.xl,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
+    ...SHADOW.sm,
+  },
+  aiScanIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.m,
+    backgroundColor: COLORS.primary,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: SPACING.m,
+  },
+  aiScanContent: {
+    flex: 1,
+  },
+  aiScanTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  aiScanSubtitle: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
   sectionTitle: {
     fontSize: 16,

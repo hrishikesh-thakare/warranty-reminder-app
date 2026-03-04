@@ -13,6 +13,8 @@ const { scheduleWarrantyChecks } = require("./cron");
 const ocrRoutes = require("./routes/ocr");
 const placesRoutes = require("./routes/places");
 const geminiRoutes = require("./routes/gemini");
+const familyRoutes = require("./routes/family");
+const brandSupportRoutes = require("./routes/brand-support");
 
 const app = express();
 
@@ -36,6 +38,8 @@ app.get("/health", (_req, res) => res.json({ status: "ok" }));
 app.use("/api/ocr", authenticateToken, ocrRoutes);
 app.use("/api/places", authenticateToken, placesRoutes);
 app.use("/api/gemini", authenticateToken, geminiRoutes);
+app.use("/api/family", authenticateToken, familyRoutes);
+app.use("/api/brand-support", authenticateToken, brandSupportRoutes);
 
 // ─── Start ──────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;

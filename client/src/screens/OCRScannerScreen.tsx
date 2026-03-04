@@ -22,6 +22,7 @@ import {
   Image as ImageIcon,
   FileText,
   ChevronRight,
+  ChevronLeft,
   CheckCircle,
   RotateCcw,
   Sparkles,
@@ -188,12 +189,16 @@ export const OCRScannerScreen = ({ navigation }: any) => {
 
       {/* Header */}
       <View style={styles.header}>
-        <View>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <ChevronLeft size={24} color={COLORS.text} />
+        </TouchableOpacity>
+        <View style={styles.headerContent}>
           <Text style={styles.headerTitle}>Smart Scan</Text>
-          <Text style={styles.headerSubtitle}>
-            Scan a receipt or warranty card to auto-fill product details
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            Auto-fill details from receipt
           </Text>
         </View>
+        <View style={{ width: 40 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -338,20 +343,31 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: SPACING.l,
-    paddingTop: SPACING.m,
-    paddingBottom: SPACING.s,
+    paddingVertical: SPACING.m,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
     backgroundColor: COLORS.background,
   },
+  backBtn: {
+    padding: SPACING.s,
+    marginLeft: -SPACING.s,
+    marginRight: SPACING.s,
+  },
+  headerContent: {
+    flex: 1,
+  },
   headerTitle: {
-    fontSize: 28,
+    fontSize: 18,
     fontWeight: "700",
     color: COLORS.text,
   },
   headerSubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.textSecondary,
-    marginTop: 4,
+    marginTop: 2,
   },
   scrollContent: {
     padding: SPACING.l,

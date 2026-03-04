@@ -2,12 +2,17 @@ const admin = require("firebase-admin");
 const path = require("path");
 
 if (!admin.apps.length) {
-  // Use the service-account.json in the server root directory
+  // Use a dedicated Firebase service account if provided, else fallback to the GCP one
   const serviceAccountPath =
+    process.env.FIREBASE_SERVICE_ACCOUNT_PATH ||
     process.env.GOOGLE_APPLICATION_CREDENTIALS ||
     path.join(__dirname, "service-account.json");
 
-  const serviceAccount = require(serviceAccountPath);
+  const serviceAccountPathAbsolute = path.isAbsolute(serviceAccountPath)
+    ? serviceAccountPath
+    : path.join(__dirname, serviceAccountPath);
+
+  const serviceAccount = require(serviceAccountPathAbsolute);
 
   const fbProjectId = process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id;
 

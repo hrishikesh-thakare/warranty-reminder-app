@@ -11,38 +11,54 @@ import {
 } from "react-native";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
-import { auth } from "../services/firebase";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { db, auth } from "../services/firebase";
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
-import { ArrowLeft } from "lucide-react-native";
+import { ArrowLeft, User, Phone } from "lucide-react-native";
 
 export const RegisterScreen = ({ navigation }: any) => {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [nameError, setNameError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [confirmError, setConfirmError] = useState("");
 
   const validate = () => {
     let valid = true;
+    if (!name.trim()) {
+      setNameError("Full name is required"); valid = false;
+    } else setNameError("");
+
+    if (!phone.trim()) {
+      setPhoneError("Phone number is required"); valid = false;
+    } else setPhoneError("");
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email.trim()) {
       setEmailError("Email is required"); valid = false;
     } else if (!emailRegex.test(email.trim())) {
       setEmailError("Invalid email address"); valid = false;
     } else setEmailError("");
+
     if (!password) {
       setPasswordError("Password is required"); valid = false;
     } else if (password.length < 6) {
       setPasswordError("Password must be at least 6 characters"); valid = false;
     } else setPasswordError("");
+
     if (!confirmPassword) {
       setConfirmError("Please confirm your password"); valid = false;
     } else if (password !== confirmPassword) {
       setConfirmError("Passwords do not match"); valid = false;
     } else setConfirmError("");
+
     return valid;
   };
 
@@ -50,7 +66,20 @@ export const RegisterScreen = ({ navigation }: any) => {
     if (!validate()) return;
     setLoading(true);
     try {
-      await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const user = userCredential.user;
+
+      // Update Firebase Auth profile
+      await updateProfile(user, { displayName: name.trim() });
+
+      // Save user details to Firestore
+      await setDoc(doc(db, "users", user.uid), {
+        full_name: name.trim(),
+        phone_number: phone.trim(),
+        email: email.trim(),
+        created_at: new Date().toISOString(),
+      }, { merge: true });
+
     } catch (error: any) {
       Alert.alert("Registration Failed", error.message);
     } finally {
@@ -73,6 +102,21 @@ export const RegisterScreen = ({ navigation }: any) => {
           <Text style={styles.subtitle}>Start tracking your warranties</Text>
 
           <View style={styles.card}>
+            <Input
+              label="Full Name"
+              value={name}
+              onChangeText={(t) => { setName(t); setNameError(""); }}
+              placeholder="Enter your name"
+              error={nameError}
+            />
+            <Input
+              label="Phone Number"
+              value={phone}
+              onChangeText={(t) => { setPhone(t); setPhoneError(""); }}
+              placeholder="e.g. +1 234 567 890"
+              keyboardType="phone-pad"
+              error={phoneError}
+            />
             <Input
               label="Email"
               value={email}

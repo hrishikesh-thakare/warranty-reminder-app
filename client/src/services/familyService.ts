@@ -105,7 +105,7 @@ export const familyService = {
         }));
     },
 
-    inviteMember: async (familyId: string, email: string) => {
+    inviteMember: async (familyId: string, email: string, familyName?: string) => {
         const user = auth.currentUser;
         if (!user) throw new Error("No authenticated user");
 
@@ -118,6 +118,28 @@ export const familyService = {
         };
 
         const docRef = await addDoc(collection(db, "family_invitations"), invitationData);
+
+        // Call backend to send email
+        try {
+            const token = await user.getIdToken();
+            const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
+
+            await fetch(`${BACKEND_URL}/api/family/invite`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    familyName: familyName || "their family",
+                    invitedEmail: email.toLowerCase(),
+                    inviterName: user.email || "A family member"
+                })
+            });
+        } catch (e) {
+            console.warn("Invitation email failed to send, but invite was created in DB", e);
+        }
+
         return { id: docRef.id, ...invitationData } as FamilyInvitation;
     },
 
@@ -213,6 +235,21 @@ export const familyService = {
 
     // ─── Admin: change member role ──────────────────────────
     changeMemberRole: async (familyId: string, memberId: string, newRole: "admin" | "member") => {
+        // 1. If promoting to admin, demote the current admin first
+        if (newRole === "admin") {
+            const adminQuery = query(
+                collection(db, "family_members"),
+                where("family_id", "==", familyId),
+                where("role", "==", "admin")
+            );
+            const adminSnapshot = await getDocs(adminQuery);
+            const demotePromises = adminSnapshot.docs.map(d =>
+                updateDoc(d.ref, { role: "member" })
+            );
+            await Promise.all(demotePromises);
+        }
+
+        // 2. Update the target member's role
         // memberId here is the doc ID of the family_members document
         await updateDoc(doc(db, "family_members", memberId), {
             role: newRole,
