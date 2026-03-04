@@ -1,0 +1,173 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  TouchableOpacity,
+} from "react-native";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
+import { auth } from "../services/firebase";
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
+import { ArrowLeft } from "lucide-react-native";
+
+export const RegisterScreen = ({ navigation }: any) => {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [confirmError, setConfirmError] = useState("");
+
+  const validate = () => {
+    let valid = true;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email.trim()) {
+      setEmailError("Email is required"); valid = false;
+    } else if (!emailRegex.test(email.trim())) {
+      setEmailError("Invalid email address"); valid = false;
+    } else setEmailError("");
+    if (!password) {
+      setPasswordError("Password is required"); valid = false;
+    } else if (password.length < 6) {
+      setPasswordError("Password must be at least 6 characters"); valid = false;
+    } else setPasswordError("");
+    if (!confirmPassword) {
+      setConfirmError("Please confirm your password"); valid = false;
+    } else if (password !== confirmPassword) {
+      setConfirmError("Passwords do not match"); valid = false;
+    } else setConfirmError("");
+    return valid;
+  };
+
+  const handleRegister = async () => {
+    if (!validate()) return;
+    setLoading(true);
+    try {
+      await createUserWithEmailAndPassword(auth, email.trim(), password);
+    } catch (error: any) {
+      Alert.alert("Registration Failed", error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={styles.inner}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+            <ArrowLeft size={20} color={COLORS.text} />
+          </TouchableOpacity>
+
+          <Text style={styles.title}>Create Account</Text>
+          <Text style={styles.subtitle}>Start tracking your warranties</Text>
+
+          <View style={styles.card}>
+            <Input
+              label="Email"
+              value={email}
+              onChangeText={(t) => { setEmail(t); setEmailError(""); }}
+              placeholder="you@example.com"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              error={emailError}
+            />
+            <Input
+              label="Password"
+              value={password}
+              onChangeText={(t) => { setPassword(t); setPasswordError(""); }}
+              placeholder="Min. 6 characters"
+              secureTextEntry
+              error={passwordError}
+            />
+            <Input
+              label="Confirm Password"
+              value={confirmPassword}
+              onChangeText={(t) => { setConfirmPassword(t); setConfirmError(""); }}
+              placeholder="Repeat your password"
+              secureTextEntry
+              error={confirmError}
+            />
+            <Button title="Create Account" onPress={handleRegister} loading={loading} size="large" />
+          </View>
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>Already have an account? </Text>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Text style={styles.footerLink}>Sign in</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  scroll: {
+    flexGrow: 1,
+    padding: SPACING.l,
+    paddingTop: SPACING.xxl,
+  },
+  inner: {
+    width: "100%",
+    maxWidth: WEB_MAX_WIDTH ? 440 : undefined,
+    alignSelf: "center",
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.m,
+    backgroundColor: COLORS.card,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: SPACING.xl,
+    ...SHADOW.sm,
+  },
+  title: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: COLORS.text,
+    marginBottom: SPACING.xs,
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.l,
+  },
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.l,
+    ...SHADOW.md,
+  },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    marginTop: SPACING.l,
+  },
+  footerText: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+  },
+  footerLink: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.primary,
+  },
+});
