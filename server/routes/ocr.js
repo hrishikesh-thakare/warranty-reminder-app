@@ -204,28 +204,43 @@ async function refineWithGemini(fullText, initialData) {
     INITIAL DATA DETECTED:
     ${JSON.stringify(initialData, null, 2)}
     
-    TASK:
-    1. Clean up and verify the 6 fields below.
-    2. Respond ONLY with a valid JSON object containing these 6 keys.
-    3. Do NOT include markdown formatting or extra text.
-    
-    FIELDS TO EXTRACT:
-    - productName: The main item purchased (if multiple, pick the most significant one or the first line item).
-    - brand: The manufacturer (e.g., Apple, Samsung, Dmart).
-    - purchaseDate: The date of purchase in YYYY-MM-DD or DD/MM/YYYY format.
-    - sellerName: The shop or company name.
-    - totalAmount: The final amount paid (numeric string).
-    - invoiceNumber: The bill no, receipt #, or invoice ID.
-    
-    Example response:
-    {
-      "productName": "iPhone 15",
-      "brand": "Apple",
-      "purchaseDate": "2023-12-01",
-      "sellerName": "Apple Store",
-      "totalAmount": "79900",
-      "invoiceNumber": "INV-12345"
-    }
+    You are an expert receipt and invoice analyzer. 
+Below is the raw text extracted from a receipt via OCR, and some initial fields already detected.
+
+RAW TEXT:
+"""
+${fullText}
+"""
+
+INITIAL DATA DETECTED:
+${JSON.stringify(initialData, null, 2)}
+
+TASK:
+1. Clean up and verify the 6 fields below.
+2. Respond ONLY with a valid JSON object containing these 6 keys.
+3. Do NOT include markdown formatting or extra text.
+4. For productName, return ONLY the core product model name (Brand + Model). Remove ALL marketing words, features, specifications, promotional phrases, guarantees, colors, storage sizes, SIM information, battery details, and descriptive text.
+5. The result must be the shortest identifiable product name. Example:  
+   "Nokia All-New 105 Single Sim Keypad Phone with Built-in UPI Payments, Long-Lasting Battery, Wireless FM Radio | 1 Year Replacement Guarantee | Charcoal"  
+   → "Nokia 105"
+
+FIELDS TO EXTRACT:
+- productName: The main item purchased (if multiple, pick the most significant one or the first line item).
+- brand: The manufacturer (e.g., Apple, Samsung, Dmart).
+- purchaseDate: The date of purchase in YYYY-MM-DD or DD/MM/YYYY format.
+- sellerName: The shop or company name.
+- totalAmount: The final amount paid (numeric string).
+- invoiceNumber: The bill no, receipt #, or invoice ID.
+
+Example response:
+{
+  "productName": "iPhone 15",
+  "brand": "Apple",
+  "purchaseDate": "2023-12-01",
+  "sellerName": "Apple Store",
+  "totalAmount": "79900",
+  "invoiceNumber": "INV-12345"
+}
   `;
 
   const result = await generativeModel.generateContent(prompt);

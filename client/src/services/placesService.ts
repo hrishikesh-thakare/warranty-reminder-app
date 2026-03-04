@@ -20,6 +20,7 @@ export interface ServiceCenter {
   open_now: boolean | null;
   icon: string;
   types: string[];
+  distance?: number; // Distance in kilometers from the user
 }
 
 export interface PlaceDetails {

@@ -30,6 +30,20 @@ import {
   PlaceDetails,
 } from "../services/placesService";
 
+// Helper function to calculate straight-line distance (in km) using Haversine formula
+const getDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const R = 6371; // Radius of the earth in km
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const d = R * c;
+  return d;
+};
+
 // ─── Main Screen ────────────────────────────────────────
 
 export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
@@ -69,7 +83,14 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
           latitude,
           longitude
         );
-        setCenters(results);
+
+        // Calculate distance for each and sort
+        const sortedResults = results.map(center => {
+          center.distance = getDistance(latitude, longitude, center.lat, center.lng);
+          return center;
+        }).sort((a, b) => (a.distance || 0) - (b.distance || 0));
+
+        setCenters(sortedResults);
       } catch (err: any) {
         console.log("[ServiceCenterMap] Location unavailable, handled gracefully:", err.message);
 
@@ -144,12 +165,27 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
           </Text>
           <View style={styles.centerMeta}>
             <RatingBadge rating={center.rating} total={center.user_ratings_total} />
-            {center.open_now !== null && (
-              <View style={[styles.statusBadge, center.open_now ? styles.openBadge : styles.closedBadge]}>
-                <Text style={[styles.statusText, center.open_now ? styles.openText : styles.closedText]}>
-                  {center.open_now ? "Open" : "Closed"}
+
+            {center.distance !== undefined && (
+              <>
+                <Text style={styles.dotSeparator}>•</Text>
+                <Text style={styles.distanceText}>
+                  {center.distance < 1
+                    ? `${Math.round(center.distance * 1000)} m`
+                    : `${center.distance.toFixed(1)} km`}
                 </Text>
-              </View>
+              </>
+            )}
+
+            {center.open_now !== null && (
+              <>
+                <Text style={styles.dotSeparator}>•</Text>
+                <View style={[styles.statusBadge, center.open_now ? styles.openBadge : styles.closedBadge]}>
+                  <Text style={[styles.statusText, center.open_now ? styles.openText : styles.closedText]}>
+                    {center.open_now ? "Open" : "Closed"}
+                  </Text>
+                </View>
+              </>
             )}
           </View>
         </View>
@@ -462,6 +498,15 @@ const styles = StyleSheet.create({
   ratingCount: {
     fontSize: 11,
     color: COLORS.textTertiary,
+  },
+  dotSeparator: {
+    fontSize: 14,
+    color: COLORS.textTertiary,
+  },
+  distanceText: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    fontWeight: "500",
   },
   statusBadge: {
     paddingHorizontal: 8,

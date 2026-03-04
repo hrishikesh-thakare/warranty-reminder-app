@@ -15,6 +15,7 @@ const placesRoutes = require("./routes/places");
 const geminiRoutes = require("./routes/gemini");
 const familyRoutes = require("./routes/family");
 const brandSupportRoutes = require("./routes/brand-support");
+const authRoutes = require("./routes/auth");
 
 const app = express();
 
@@ -33,6 +34,9 @@ scheduleWarrantyChecks();
 
 // ─── Health check ───────────────────────────────────────
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
+
+// ─── Auth routes (no authentication required) ───────────
+app.use("/auth/google", authRoutes);
 
 // ─── Routes (all require Firebase auth) ─────────────────
 app.use("/api/ocr", authenticateToken, ocrRoutes);

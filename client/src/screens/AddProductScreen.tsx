@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -11,7 +11,7 @@ import {
   KeyboardAvoidingView,
   StatusBar,
 } from "react-native";
-import { useRoute } from "@react-navigation/native";
+import { useRoute, useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { Input } from "../components/ui/Input";
@@ -49,6 +49,17 @@ export const AddProductScreen = ({ navigation }: any) => {
 
   const [loading, setLoading] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+
+  // Reset form when screen is blurred (e.g. going back or switching tabs)
+  useFocusEffect(
+    useCallback(() => {
+      // Logic for when the screen is focused (optional)
+      return () => {
+        // This runs when the screen is left
+        resetForm();
+      };
+    }, [])
+  );
 
   // Prefill from OCR scan results
   useEffect(() => {
@@ -172,6 +183,19 @@ export const AddProductScreen = ({ navigation }: any) => {
     );
   };
 
+  const resetForm = () => {
+    setName("");
+    setBrand("");
+    setCategory("Electronics");
+    setPurchaseDate(new Date());
+    setDuration("");
+    setWarrantyUnit("months");
+    setInvoiceUri(null);
+    setWarrantyCardUri(null);
+    // Note: phone, email, etc. were removed in a previous cleanup, 
+    // but if they were here, they'd be reset too.
+  };
+
   const handleSubmit = async () => {
     if (!name.trim()) {
       Alert.alert("Missing Field", "Please enter a product name.");
@@ -233,6 +257,7 @@ export const AddProductScreen = ({ navigation }: any) => {
 
       const successMsg = "Product added! Support details were auto-fetched for " + brand.trim() + ".";
       Alert.alert("Success", successMsg);
+      resetForm();
       navigation.goBack();
     } catch (error: any) {
       Alert.alert("Error", error.message || "Failed to save product.");
