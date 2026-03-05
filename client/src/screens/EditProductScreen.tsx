@@ -370,28 +370,7 @@ export const EditProductScreen = ({ navigation, route }: any) => {
             </View>
           </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Support Details</Text>
-            <Input
-              label="Support Phone"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-            />
-            <Input
-              label="Website"
-              value={website}
-              onChangeText={setWebsite}
-              autoCapitalize="none"
-              keyboardType="url"
-            />
-            <Input
-              label="Address"
-              value={address}
-              onChangeText={setAddress}
-              multiline
-            />
-          </View>
+
 
           <View style={styles.footer}>
             <Button

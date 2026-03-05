@@ -26,6 +26,13 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_EXTERNAL_STORAGE"
+      ],
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyBOq5O9OpnmSZF_re8onPowJHhPwXDe78s"
@@ -41,7 +48,9 @@
         "expo-media-library",
         {
           "photosPermission": "Allow $(PRODUCT_NAME) to access your photos.",
-          "savePhotosPermission": "Allow $(PRODUCT_NAME) to save photos."
+          "savePhotosPermission": "Allow $(PRODUCT_NAME) to save photos.",
+          "audioPermission": "Allow $(PRODUCT_NAME) to access your audio.",
+          "isAccessMediaLocationEnabled": false
         }
       ],
       "expo-web-browser"

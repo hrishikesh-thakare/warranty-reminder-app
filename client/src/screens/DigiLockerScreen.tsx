@@ -33,7 +33,7 @@ import {
   EyeOff,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { Button } from "../components/ui/Button";
@@ -166,35 +166,66 @@ export const DigiLockerScreen = ({ navigation }: any) => {
   const handleDownload = async (url: string, prefix: string) => {
     try {
       setDownloading(url);
-      const { status } = await MediaLibrary.requestPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert("Permission Required", "Storage access is needed.");
-        return;
+
+      // On Android, we use StorageAccessFramework which handles its own permissions.
+      // On iOS, we use Sharing which doesn't need MediaLibrary permissions.
+      // We only need MediaLibrary if saving specifically to the Photo Gallery.
+      if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
+        const { status } = await MediaLibrary.requestPermissionsAsync(false);
+        if (status !== "granted") {
+          Alert.alert("Permission Required", "Storage access is needed.");
+          return;
+        }
       }
 
-      const docDir: string | null = (FileSystem as any).documentDirectory;
-      if (!docDir) {
-        Alert.alert("Error", "Cannot access device storage.");
+      const tempDir = (FileSystem as any).cacheDirectory || (FileSystem as any).documentDirectory;
+
+      if (!tempDir || typeof tempDir !== 'string') {
+        Alert.alert("Error", "Cannot access local cache.");
         return;
       }
 
       const fileExt = url.split(".").pop()?.split("?")[0] || "jpg";
       const filename = `${prefix.replace(/\s+/g, "_")}_${Date.now()}.${fileExt}`;
-      const fileUri = `${docDir}${filename}`;
+      const fileUri = tempDir.endsWith('/') ? `${tempDir}${filename}` : `${tempDir}/${filename}`;
 
       const { uri } = await FileSystem.downloadAsync(url, fileUri);
 
       if (Platform.OS === "android") {
+        const extLower = fileExt.toLowerCase();
+        const isImage = ['jpg', 'jpeg', 'png', 'webp'].includes(extLower);
+
+        if (isImage) {
+          try {
+            const { status } = await MediaLibrary.requestPermissionsAsync(false);
+            if (status === "granted") {
+              await MediaLibrary.saveToLibraryAsync(uri);
+              Alert.alert("Success", "Image saved to gallery!");
+              return;
+            }
+          } catch (err) {
+            console.warn("[DigiLocker] Gallery save failed, falling back to SAF:", err);
+          }
+        }
+
+        // Fallback for PDFs or if Gallery access is denied
         const permissions = await (FileSystem as any).StorageAccessFramework.requestDirectoryPermissionsAsync();
         if (permissions.granted) {
           const base64 = await FileSystem.readAsStringAsync(uri, { encoding: 'base64' as any });
+
+          let mime = "application/octet-stream";
+          if (extLower === 'pdf') mime = "application/pdf";
+          else if (['jpg', 'jpeg'].includes(extLower)) mime = "image/jpeg";
+          else if (extLower === 'png') mime = "image/png";
+          else if (extLower === 'webp') mime = "image/webp";
+
           const safUri = await (FileSystem as any).StorageAccessFramework.createFileAsync(
             permissions.directoryUri,
             filename,
-            "application/pdf"
+            mime
           );
           await FileSystem.writeAsStringAsync(safUri, base64, { encoding: 'base64' as any });
-          Alert.alert("Success", "File saved!");
+          Alert.alert("Success", "File saved successfully!");
         }
       } else {
         if (await Sharing.isAvailableAsync()) {
