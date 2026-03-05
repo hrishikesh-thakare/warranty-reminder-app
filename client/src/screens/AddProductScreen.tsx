@@ -75,8 +75,21 @@ export const AddProductScreen = ({ navigation }: any) => {
       if (prefill.name) setName(prefill.name);
       if (prefill.brand) setBrand(prefill.brand);
       if (prefill.purchase_date) {
-        const parsed = new Date(prefill.purchase_date);
-        if (!isNaN(parsed.getTime())) setPurchaseDate(parsed);
+        let parsed = new Date(prefill.purchase_date);
+
+        // Fallback for DD/MM/YYYY, DD-MM-YYYY, or DD.MM.YYYY
+        if (isNaN(parsed.getTime()) && /^\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}$/.test(prefill.purchase_date)) {
+          const parts = prefill.purchase_date.split(/[\/\-\.]/);
+          const day = parseInt(parts[0], 10);
+          const month = parseInt(parts[1], 10) - 1;
+          let year = parseInt(parts[2], 10);
+          if (year < 100) year += 2000;
+          parsed = new Date(year, month, day);
+        }
+
+        if (!isNaN(parsed.getTime())) {
+          setPurchaseDate(parsed);
+        }
       }
       // seller_name, total_amount, invoice_number are informational from OCR;
       // the user fills warranty duration, category, etc. manually

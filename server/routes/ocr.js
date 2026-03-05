@@ -227,7 +227,7 @@ TASK:
 FIELDS TO EXTRACT:
 - productName: The main item purchased (if multiple, pick the most significant one or the first line item).
 - brand: The manufacturer (e.g., Apple, Samsung, Dmart).
-- purchaseDate: The date of purchase in YYYY-MM-DD or DD/MM/YYYY format.
+- purchaseDate: The date of purchase strictly in YYYY-MM-DD format.
 - sellerName: The shop or company name.
 - totalAmount: The final amount paid (numeric string).
 - invoiceNumber: The bill no, receipt #, or invoice ID.
