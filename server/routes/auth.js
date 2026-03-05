@@ -3,7 +3,6 @@ const router = express.Router();
 
 const GOOGLE_CLIENT_ID = "826100961178-o44hl9aqtssqhk72m644ra12ir8ept67.apps.googleusercontent.com";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
-const REDIRECT_URI = "http://localhost:3000/auth/google/callback";
 
 /**
  * GET /auth/google/callback
@@ -18,6 +17,14 @@ router.get("/callback", async (req, res) => {
   if (!code) {
     return res.status(400).send("Missing authorization code.");
   }
+
+  // Build the redirect_uri from the actual incoming request so it matches
+  // what the client originally sent to Google (e.g. our secure tunnel URL).
+  // This is required by Google OAuth.
+  const protocol = req.headers["x-forwarded-proto"] || req.protocol;
+  const host = req.headers["x-forwarded-host"] || req.get("host"); // includes port
+  const REDIRECT_URI = `${protocol}://${host}${req.baseUrl}/callback`;
+  console.log("[Auth] Using redirect_uri:", REDIRECT_URI);
 
   try {
     // Exchange authorization code for tokens

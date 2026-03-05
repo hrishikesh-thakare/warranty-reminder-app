@@ -11,8 +11,10 @@ import { Chrome } from "lucide-react-native";
 WebBrowser.maybeCompleteAuthSession();
 
 const GOOGLE_CLIENT_ID = "826100961178-o44hl9aqtssqhk72m644ra12ir8ept67.apps.googleusercontent.com";
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
 // Use our own Express backend as the OAuth callback (bypasses broken Expo proxy)
-const REDIRECT_URI = "http://localhost:3000/auth/google/callback";
+// We use the dynamic BACKEND_URL (e.g. from localtunnel) for physical devices
+const REDIRECT_URI = `${BACKEND_URL}/auth/google/callback`;
 
 export const GoogleLogin = ({ loading: parentLoading }: { loading?: boolean }) => {
     const [isLoading, setIsLoading] = useState(false);

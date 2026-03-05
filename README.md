@@ -72,6 +72,22 @@ The repository is structured as a monorepo consisting of two main parts:
    ```
 5. Scan the QR code using the Expo Go app on your phone, or run the app on an emulator.
 
+### Testing on a Physical Mobile Device (Important)
+When testing on a physical iPhone or Android device, standard local IPs (like `192.168.x.x`) or `localhost` will cause issues with **Google OAuth** (which strictly forbids IP addresses for redirect URIs) and AI services. 
+
+To bypass this and route your local backend directly to your physical phone securely:
+1. **Install ngrok:** `npm install -g ngrok` (or run it via `npx @ngrok/ngrok http 3000`).
+2. **Start the tunnel:** Assuming your backend is running on port 3000, run:
+   ```bash
+   npx ngrok http 3000
+   ```
+3. **Get the Public URL:** Look for the Forwarding URL in the terminal (e.g., `https://xyz.ngrok-free.dev`).
+4. **Update the Client:** Change `EXPO_PUBLIC_BACKEND_URL` in `client/.env` to this new ngrok URL.
+5. **Update Google Cloud Console:** Go to your OAuth Credentials page and ensure the *Authorized redirect URIs* includes your new ngrok callback URL: `https://xyz.ngrok-free.dev/auth/google/callback`.
+6. **Restart Expo:** Restart your frontend server so it picks up the URL change. 
+
+Your physical phone will now securely connect to your PC's backend, and Google Sign-In, OCR, and AI Claims will work flawlessly!
+
 ## 🛡 Security
 All sensitive AI and parsing routes in the backend are secured via Firebase ID token verification. The client must attach the authenticated user's token in the `Authorization: Bearer <token>` header to access these features.
 

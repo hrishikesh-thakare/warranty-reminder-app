@@ -149,18 +149,46 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
           return;
         }
 
-        // Use last known position first as getCurrentPositionAsync often throws on Android emulators without a GPS fix
-        let loc = null;
-        try {
-          loc = await Location.getLastKnownPositionAsync({});
-        } catch (e) { }
+        // Retry helper — Android emulators often need a moment after the
+        // location is set in Extended Controls before the GPS provider
+        // starts reporting.  We try up to 3 times with a 2-second gap.
+        const MAX_RETRIES = 3;
+        const RETRY_DELAY_MS = 2000;
+        let loc: Location.LocationObject | null = null;
+
+        for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+          // 1. Try last-known position first (fast, never throws)
+          try {
+            loc = await Location.getLastKnownPositionAsync({});
+          } catch (_) { /* swallow */ }
+
+          // 2. Fall back to getCurrentPositionAsync with low accuracy + timeout
+          if (!loc) {
+            try {
+              loc = await Location.getCurrentPositionAsync({
+                accuracy: Location.Accuracy.Lowest,
+                timeInterval: 5000,
+              });
+            } catch (e: any) {
+              console.log(
+                `[ServiceCenterMap] Attempt ${attempt}/${MAX_RETRIES} failed:`,
+                e.message
+              );
+            }
+          }
+
+          if (loc) break; // success – stop retrying
+
+          // Wait before the next attempt (skip wait on the last try)
+          if (attempt < MAX_RETRIES) {
+            await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+          }
+        }
 
         if (!loc) {
-          // If no last known position, try to get current
-          loc = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
+          throw new Error("Location provider is unavailable after retries");
         }
+
         const { latitude, longitude } = loc.coords;
         setUserLat(latitude);
         setUserLng(longitude);
@@ -185,7 +213,7 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         // Make the error user friendly
         const errMsg = err.message || "";
         if (errMsg.includes("Location provider is unavailable") || errMsg.includes("location is unavailable")) {
-          setError("Current location is temporarily unavailable. If you are on an emulator, please manually open the emulator location settings and set an active location (e.g. Mumbai) so the GPS can get a fix.");
+          setError("Current location is temporarily unavailable. If you are on an emulator, please manually open the emulator location settings and set an active location (e.g. Mumbai) so the GPS can get a fix. After setting the location, go back to the previous screen and come back here to retry.");
         } else {
           setError(errMsg || "Failed to find service centers nearby.");
         }
@@ -401,37 +429,39 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
 
       {/* ── Map Preview ────────────────────────────── */}
       {mapRegion && (
-        <View style={styles.mapContainer}>
-          <MapView
-            ref={mapRef}
-            provider={PROVIDER_GOOGLE}
-            style={styles.map}
-            initialRegion={mapRegion}
-            showsUserLocation
-            showsMyLocationButton={false}
-            onRegionChangeComplete={(region) => setCurrentRegion(region)}
-          >
-            {centers.map((center) => (
-              <Marker
-                key={center.place_id}
-                coordinate={{ latitude: center.lat, longitude: center.lng }}
-                title={center.name}
-                description={center.address}
-                pinColor={selected?.place_id === center.place_id ? COLORS.primary : "#E63946"}
-                onPress={() => handleSelectCenter(center, true)}
-              />
-            ))}
-          </MapView>
+        <View style={styles.mapWrapper}>
+          <View style={styles.mapContainer}>
+            <MapView
+              ref={mapRef}
+              provider={PROVIDER_GOOGLE}
+              style={styles.map}
+              initialRegion={mapRegion}
+              showsUserLocation
+              showsMyLocationButton={false}
+              onRegionChangeComplete={(region) => setCurrentRegion(region)}
+            >
+              {centers.map((center) => (
+                <Marker
+                  key={center.place_id}
+                  coordinate={{ latitude: center.lat, longitude: center.lng }}
+                  title={center.name}
+                  description={center.address}
+                  pinColor={selected?.place_id === center.place_id ? COLORS.primary : "#E63946"}
+                  onPress={() => handleSelectCenter(center, true)}
+                />
+              ))}
+            </MapView>
 
-          {/* Zoom controls */}
-          <View style={styles.mapControls}>
-            <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("in")}>
-              <Plus size={18} color={COLORS.text} />
-            </TouchableOpacity>
-            <View style={styles.mapControlDivider} />
-            <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("out")}>
-              <Minus size={18} color={COLORS.text} />
-            </TouchableOpacity>
+            {/* Zoom controls */}
+            <View style={styles.mapControls}>
+              <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("in")}>
+                <Plus size={18} color={COLORS.text} />
+              </TouchableOpacity>
+              <View style={styles.mapControlDivider} />
+              <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("out")}>
+                <Minus size={18} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       )}
@@ -586,12 +616,24 @@ const styles = StyleSheet.create({
   },
 
   // Map
-  mapContainer: {
-    height: 220,
+  mapWrapper: {
+    paddingHorizontal: SPACING.l,
+    paddingTop: SPACING.m,
+    paddingBottom: SPACING.s,
+    maxWidth: WEB_MAX_WIDTH,
     width: "100%",
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    alignSelf: "center",
+  },
+  mapContainer: {
+    height: 200,
+    width: "100%",
+    borderRadius: RADIUS.l,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: COLORS.border,
     position: "relative",
+    backgroundColor: COLORS.surface,
+    ...SHADOW.md,
   },
   map: {
     flex: 1,

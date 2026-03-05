@@ -46,34 +46,28 @@ async function fetchFromGemini(brand) {
 You are a data extraction assistant. I need the official customer support contact information for the brand "${brand}".
 
 Provide the following details:
-1. Official customer care / support phone number (the main helpline for the country India)
-2. Official support email address (e.g. support@${brand.toLowerCase()}.com or similar)
-3. Official support/contact website URL
+1. "support_phone": Official customer care / support phone number (the main helpline for the country India)
+2. "support_email": Official support/customer care/contact email address. If the brand strictly does not use a public customer support email (e.g., Apple), you MUST provide their corporate grievance desk email, regional office email, or a widely known generic contact email (e.g., grievance.officer@apple.com, or contactus.in@apple.com). Do not return null for the email if any corporate contact exists.
+3. "support_website": Official support/contact website URL
 
-Return ONLY a valid JSON object with these exact keys:
-{
-  "support_phone": "phone number",
-  "support_email": "email address", 
-  "support_website": "URL"
-}
-
+Return ONLY a valid JSON object with these exact keys: "support_phone", "support_email", "support_website".
 If any info is not found, set its value to null.
-JSON:
   `.trim();
 
     try {
-        const result = await model.generateContent(prompt);
+        // Enforce native JSON output from Gemini
+        const result = await model.generateContent({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+                responseMimeType: "application/json",
+            }
+        });
+
         const text = result.response.text();
-        console.log(`[BrandLookup] Gemini Raw Response for "${brand}":`, text);
+        console.log(`[BrandLookup] Gemini Raw JSON for "${brand}":`, text);
 
-        // Extract JSON from the response (handle possible markdown wrapping)
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) {
-            console.warn("[BrandLookup] Could not extract JSON from Gemini response:", text);
-            return null;
-        }
-
-        const parsed = JSON.parse(jsonMatch[0]);
+        // Since responseMimeType is application/json, we can parse it directly
+        const parsed = JSON.parse(text);
 
         return {
             support_phone: parsed.support_phone || null,
