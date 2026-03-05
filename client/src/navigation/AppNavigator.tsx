@@ -13,6 +13,7 @@ import { JoinFamilyScreen } from "../screens/JoinFamilyScreen";
 import { FamilyDashboardScreen } from "../screens/FamilyDashboardScreen";
 import { OCRScannerScreen } from "../screens/OCRScannerScreen";
 import { ServiceCenterMapScreen } from "../screens/ServiceCenterMapScreen";
+import { EditProfileScreen } from "../screens/EditProfileScreen";
 import { familyService, FamilyInvitation } from "../services/familyService";
 import { View, ActivityIndicator } from "react-native";
 import { COLORS } from "../constants/theme";
@@ -100,6 +101,11 @@ export const AppNavigator = () => {
               <Stack.Screen
                 name="ServiceCenterMap"
                 component={ServiceCenterMapScreen}
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                name="EditProfile"
+                component={EditProfileScreen}
                 options={{ headerShown: false }}
               />
             </>

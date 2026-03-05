@@ -180,17 +180,29 @@ export const AddProductScreen = ({ navigation }: any) => {
     const isPDF = uri.toLowerCase().includes("pdf");
 
     return (
-      <View style={styles.previewContainer}>
-        {isPDF ? (
-          <View style={styles.pdfPreview}>
-            <FileText size={36} color={COLORS.danger} />
-            <Text numberOfLines={1} style={styles.pdfName}>Document.pdf</Text>
-          </View>
-        ) : (
-          <Image source={{ uri }} style={styles.previewImage} resizeMode="cover" />
-        )}
-        <TouchableOpacity style={styles.removeBtn} onPress={() => removeAttachment(type)}>
-          <X size={14} color={COLORS.white} />
+      <View style={{ flex: 1 }}>
+        <View style={styles.previewContainer}>
+          {isPDF ? (
+            <View style={styles.pdfPreview}>
+              <FileText size={36} color={COLORS.danger} />
+              <Text numberOfLines={1} style={styles.pdfName}>Document.pdf</Text>
+            </View>
+          ) : (
+            <Image source={{ uri }} style={styles.previewImage} resizeMode="cover" />
+          )}
+          <TouchableOpacity
+            style={styles.removeBtn}
+            onPress={() => removeAttachment(type)}
+            activeOpacity={0.7}
+          >
+            <X size={16} color={COLORS.white} strokeWidth={2.5} />
+          </TouchableOpacity>
+        </View>
+        <TouchableOpacity
+          style={styles.removeTextBtn}
+          onPress={() => removeAttachment(type)}
+        >
+          <Text style={styles.removeText}>Remove {type === "invoice" ? "Invoice" : "Card"}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -573,11 +585,22 @@ const styles = StyleSheet.create({
   },
   removeBtn: {
     position: "absolute",
-    top: 6,
-    right: 6,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    borderRadius: 12,
-    padding: 4,
+    top: 8,
+    right: 8,
+    backgroundColor: COLORS.danger,
+    borderRadius: 15,
+    padding: 6,
+    ...SHADOW.sm,
+  },
+  removeTextBtn: {
+    marginTop: 8,
+    alignItems: "center",
+  },
+  removeText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.danger,
+    textDecorationLine: "underline",
   },
   footer: {
     marginTop: SPACING.m,

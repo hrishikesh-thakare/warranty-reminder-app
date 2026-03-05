@@ -27,3 +27,12 @@ export interface ServiceContact {
   address?: string;
   notes?: string;
 }
+
+export interface UserProfile {
+  uid: string;
+  full_name: string;
+  email: string;
+  phone_number?: string;
+  address?: string;
+  photo_url?: string;
+}

@@ -11,6 +11,7 @@ const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 const generateEmail = async (product, issue, userProfile) => {
   const userName = userProfile?.full_name || "Customer";
   const userPhone = userProfile?.phone_number || "Not provided";
+  const userAddress = userProfile?.address || "";
 
   const prompt = `
     Write a formal warranty claim email for the following product:
@@ -22,17 +23,19 @@ const generateEmail = async (product, issue, userProfile) => {
     - Warranty Expires: ${product.expiry_date}
     - Issue: ${issue || "stopped working unexpectedly"}
     
-    IMPORTANT: DO NOT use any markdown formatting. No bolding, no stars (**), no hashes (#). 
-    The output should be clean plain text only.
+    User details:
+    - Name: ${userName}
+    - Phone: ${userPhone}
+    - Address: ${userAddress}
 
-    The email should not contain the initial prompt stating that "This is a formal warranty claim" 
-    Write this letter as a person not as an AI.
+    IMPORTANT: 
+    1. DO NOT use any markdown formatting (no **, #, etc.). 
+    2. Write as a human customer, not an AI.
+    3. Include a clear subject line at the top.
+    4. Sign off with the user's name and phone number.
+    5. ONLY include the user's address in the sign-off or body IF the issue description suggests a need for pickup, shipping, home service, or replacement delivery. Otherwise, omit the address.
 
-    The email should:
-    1. Include a clear subject line at the very top.
-    2. Be professional and concise.
-    3. State from the beginning that ${userName} is requesting a warranty claim for the ${product.brand} ${product.name}.
-    4. Sign off with the name: ${userName} and phone number: ${userPhone}.
+    Structure the email professionally and state that ${userName} is requesting a warranty claim for the ${product.brand} ${product.name}.
   `;
 
   const result = await model.generateContent(prompt);

@@ -87,12 +87,58 @@ export const productService = {
       created_at: new Date().toISOString()
     };
 
-    const docRef = await addDoc(collection(db, "products"), productData);
-    const newProduct = { id: docRef.id, ...productData } as Product;
-
-    // If user provided manual contact details, save them directly
+    let autoFetchedContact: any = null;
     const hasManualContact = contact && (contact.phone || contact.email || contact.website || contact.address);
 
+    // Auto-fetch FIRST, before saving the product, so the UI doesn't race
+    if (!hasManualContact && product.brand) {
+      try {
+        const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
+        const token = await user.getIdToken();
+
+        const response = await fetch(`${BACKEND_URL}/api/brand-support/lookup`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ brand: product.brand })
+        });
+
+        if (!response.ok) {
+          throw new Error(`Server returned ${response.status}`);
+        }
+
+        const supportInfo = await response.json();
+
+        if (supportInfo.support_phone || supportInfo.support_website || supportInfo.support_email) {
+          autoFetchedContact = {
+            manufacturer: product.brand,
+            phone: supportInfo.support_phone || "",
+            email: supportInfo.support_email || "",
+            website: supportInfo.support_website || "",
+            address: "",
+            auto_fetched: true,
+          };
+          console.log(`[ProductService] Auto-fetched support info ready for "${product.brand}"`);
+        } else {
+          throw new Error(`No support information could be found for ${product.brand}.`);
+        }
+      } catch (err: any) {
+        console.warn("[ProductService] Auto-fetch brand support failed:", err.message);
+        throw new Error(`Could not fetch support details for ${product.brand}. ${err.message}`);
+      }
+    }
+
+    if (!hasManualContact && !autoFetchedContact) {
+      throw new Error(`Support details are required. Could not automatically find them for ${product.brand || "this product"}.`);
+    }
+
+    // Now save the product only since we are guaranteed to have support info
+    const docRef = await addDoc(collection(db, "products"), productData);
+    const newProduct = { id: docRef.id, ...productData } as Product & { service_contacts?: any[] };
+
+    // Save manual or auto-fetched contacts
     if (hasManualContact) {
       await addDoc(collection(db, "service_contacts"), {
         product_id: docRef.id,
@@ -102,28 +148,11 @@ export const productService = {
         website: contact.website || "",
         address: contact.address || "",
       });
-    } else if (product.brand) {
-      // Auto-fetch brand support info from backend (non-blocking)
-      try {
-        const { brandSupportService } = await import("./brandSupportService");
-        const supportInfo = await brandSupportService.lookup(product.brand);
-
-        if (supportInfo.support_phone || supportInfo.support_website || supportInfo.support_email) {
-          await addDoc(collection(db, "service_contacts"), {
-            product_id: docRef.id,
-            manufacturer: product.brand,
-            phone: supportInfo.support_phone || "",
-            email: supportInfo.support_email || "",
-            website: supportInfo.support_website || "",
-            address: "",
-            auto_fetched: true,
-          });
-          console.log(`[ProductService] Auto-fetched support info for "${product.brand}"`);
-        }
-      } catch (err) {
-        // Don't fail the product creation if auto-fetch fails
-        console.warn("[ProductService] Auto-fetch brand support failed:", err);
-      }
+      newProduct.service_contacts = [contact];
+    } else if (autoFetchedContact) {
+      autoFetchedContact.product_id = docRef.id;
+      await addDoc(collection(db, "service_contacts"), autoFetchedContact);
+      newProduct.service_contacts = [autoFetchedContact];
     }
 
     return newProduct;

@@ -46,12 +46,14 @@ async function fetchFromGemini(brand) {
 You are a data extraction assistant. I need the official customer support contact information for the brand "${brand}".
 
 Provide the following details:
-1. "support_phone": Official customer care / support phone number (the main helpline for the country India)
-2. "support_email": Official support/customer care/contact email address. If the brand strictly does not use a public customer support email (e.g., Apple), you MUST provide their corporate grievance desk email, regional office email, or a widely known generic contact email (e.g., grievance.officer@apple.com, or contactus.in@apple.com). Do not return null for the email if any corporate contact exists.
-3. "support_website": Official support/contact website URL
+1. "support_phone": Official customer care / support phone number for India. YOU MUST NOT return null. 
+   - Note: many global brands use "000 800" (International Toll-Free) for India. If you find such a number, format it clearly with spaces (e.g. "000 800 440 2440"). 
+   - Otherwise, prefer a standard 10-digit Indian number or 1800/1860 toll-free.
+2. "support_email": Official support/customer care/contact email address. YOU MUST NOT return null. If no official public email is found, provide their corporate, regional, or grievance contact email (e.g., support@${brand.toLowerCase()}.com or contactus.in@${brand.toLowerCase()}.com).
+3. "support_website": Official support/contact website URL. YOU MUST NOT return null.
 
-Return ONLY a valid JSON object with these exact keys: "support_phone", "support_email", "support_website".
-If any info is not found, set its value to null.
+Return ONLY a valid JSON object with these exact keys: "support_phone", "support_email", "support_website". 
+CRITICAL: DO NOT return null for any field. Always provide the best possible official-looking contact information found.
   `.trim();
 
     try {

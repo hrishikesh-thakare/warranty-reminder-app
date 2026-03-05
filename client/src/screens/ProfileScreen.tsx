@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -11,6 +11,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { auth } from "../services/firebase";
 import { signOut } from "firebase/auth";
+import { useFocusEffect } from "@react-navigation/native";
+import { userService } from "../services/userService";
+import { UserProfile } from "../types";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { notificationService } from "../services/notificationService";
 import {
@@ -20,10 +23,28 @@ import {
   Users,
   ChevronRight,
   Mail,
+  Edit,
 } from "lucide-react-native";
 
 export const ProfileScreen = ({ navigation }: any) => {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const user = auth.currentUser;
+
+  const loadProfile = async () => {
+    if (!user) return;
+    try {
+      const data = await userService.getUserProfile(user.uid);
+      setProfile(data);
+    } catch (error) {
+      console.error("Failed to load profile", error);
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadProfile();
+    }, [user])
+  );
 
   const handleLogout = () => {
     Alert.alert("Logout", "Are you sure you want to sign out?", [
@@ -82,14 +103,22 @@ export const ProfileScreen = ({ navigation }: any) => {
               <User size={28} color={COLORS.primary} />
             </View>
           </View>
-          <Text style={styles.userName}>{user?.displayName || "Anonymous User"}</Text>
-          <Text style={styles.email}>{user?.email || "user@example.com"}</Text>
+          <Text style={styles.userName}>{profile?.full_name || user?.displayName || "Anonymous User"}</Text>
+          <Text style={styles.email}>{profile?.email || user?.email || "user@example.com"}</Text>
           <View style={styles.emailBadge}>
             <Mail size={12} color={COLORS.textSecondary} />
             <Text style={styles.emailBadgeText}>
               {user?.emailVerified ? "Verified" : "Not verified"}
             </Text>
           </View>
+
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={() => navigation.navigate("EditProfile")}
+          >
+            <Edit size={14} color={COLORS.primary} />
+            <Text style={styles.editButtonText}>Edit Profile</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Menu Group */}
@@ -197,6 +226,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textSecondary,
     fontWeight: "500",
+  },
+  editButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: RADIUS.m,
+    marginTop: SPACING.m,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
+  },
+  editButtonText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.primary,
   },
   menuGroup: {
     backgroundColor: COLORS.card,
