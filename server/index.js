@@ -1,15 +1,16 @@
-const path = require("path");
-require("dotenv").config({ path: path.join(__dirname, ".env") });
-
-// Ensure GOOGLE_APPLICATION_CREDENTIALS is an absolute path
-if (process.env.GOOGLE_APPLICATION_CREDENTIALS && !path.isAbsolute(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-  process.env.GOOGLE_APPLICATION_CREDENTIALS = path.join(__dirname, process.env.GOOGLE_APPLICATION_CREDENTIALS);
-}
-
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
+
+// Load local .env if it exists (for local development)
+const dotenv = require("dotenv");
+const fs = require("fs");
+const envPath = path.join(__dirname, ".env");
+if (fs.existsSync(envPath)) {
+  dotenv.config({ path: envPath });
+}
 const { authenticateToken } = require("./middleware/auth");
-const { scheduleWarrantyChecks } = require("./cron");
+const { scheduleWarrantyChecks, runWarrantyChecks } = require("./cron");
 const ocrRoutes = require("./routes/ocr");
 const placesRoutes = require("./routes/places");
 const geminiRoutes = require("./routes/gemini");
@@ -29,11 +30,25 @@ app.use((req, res, next) => {
   next();
 });
 
-// ─── Cron Jobs ──────────────────────────────────────────
-scheduleWarrantyChecks();
+// ─── Cron Jobs (Skip for Vercel, which uses its own cron scheduler) ─────
+if (process.env.VERCEL !== "1") {
+  scheduleWarrantyChecks();
+}
 
 // ─── Health check ───────────────────────────────────────
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
+
+// ─── Cron Endpoint (For Vercel Cron to trigger) ─────────
+app.get("/api/cron/check", async (req, res) => {
+  console.log("Triggering manual warranty check via endpoint...");
+  try {
+    await runWarrantyChecks();
+    res.json({ message: "Cron check completed" });
+  } catch (error) {
+    console.error("Manual cron check failed:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
 
 // ─── Auth routes (no authentication required) ───────────
 app.use("/auth/google", authRoutes);
@@ -47,7 +62,13 @@ app.use("/api/brand-support", authenticateToken, brandSupportRoutes);
 
 // ─── Start ──────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`🚀 Backend running on http://localhost:${PORT}`);
-  console.log(`[System] Services initialized and ready.`);
-});
+
+// Export the app for Vercel
+module.exports = app;
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Backend running on http://localhost:${PORT}`);
+    console.log(`[System] Services initialized and ready.`);
+  });
+}

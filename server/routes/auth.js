@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 
-const GOOGLE_CLIENT_ID = "826100961178-o44hl9aqtssqhk72m644ra12ir8ept67.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || "826100961178-o44hl9aqtssqhk72m644ra12ir8ept67.apps.googleusercontent.com";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 
 /**

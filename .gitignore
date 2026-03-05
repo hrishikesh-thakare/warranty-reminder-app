@@ -1,1 +1,17 @@
 node_modules
+.env
+*.json
+!package.json
+!app.json
+!tsconfig.json
+!package-lock.json
+!vercel.json
+*.log
+tmp_clear_cache.js
+tmp_clear_logitech.js
+server/tmp_clear_cache.js
+server/tmp_clear_logitech.js
+server/service-account.json
+server/firebase-service-account.json
+client/.env
+server/.env
