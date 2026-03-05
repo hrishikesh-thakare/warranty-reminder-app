@@ -4,14 +4,27 @@ const { DocumentProcessorServiceClient } = require("@google-cloud/documentai").v
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const fetch = require("node-fetch");
 
-// ─── Document AI client (uses GOOGLE_APPLICATION_CREDENTIALS env) ──
-const PROJECT_ID = process.env.GCP_PROJECT_ID;
+// ─── Document AI client (supports file or JSON env var) ───────────
+const PROJECT_ID = process.env.GCP_PROJECT_ID || process.env.FIREBASE_PROJECT_ID;
 const LOCATION = process.env.GCP_LOCATION || "us";
 const PROCESSOR_ID = process.env.GCP_PROCESSOR_ID;
 
-const client = new DocumentProcessorServiceClient({
+let clientConfig = {
   apiEndpoint: `${LOCATION}-documentai.googleapis.com`,
-});
+};
+
+// Support for Vercel/Cloud environments without service account files
+const serviceAccountJson = process.env.GCP_SERVICE_ACCOUNT_JSON || process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+if (serviceAccountJson) {
+  try {
+    clientConfig.credentials = JSON.parse(serviceAccountJson);
+    console.log("[OCR] Initializing Document AI with JSON credentials from environment.");
+  } catch (err) {
+    console.error("[OCR] Failed to parse service account JSON:", err.message);
+  }
+}
+
+const client = new DocumentProcessorServiceClient(clientConfig);
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const generativeModel = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
