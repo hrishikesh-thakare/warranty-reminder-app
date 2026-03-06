@@ -101,13 +101,14 @@ export const RegisterScreen = ({ navigation }: any) => {
           </TouchableOpacity>
 
           <View style={styles.brand}>
-            <Image
-              source={require("../../assets/icon.png")}
+            <View style={styles.logoheader}>
+              <Image source={require("../../assets/icon.png")}
               style={styles.logo}
               resizeMode="contain"
-            />
-            <Text style={styles.appName}>Xpire</Text>
-            <Text style={styles.tagline}>Start tracking your warranties</Text>
+              />
+              <Text style={styles.appName}>Xpire</Text>
+            </View>
+            <Text style={styles.tagline}>Your warranties, organized.</Text>
           </View>
 
           <View style={styles.card}>
@@ -169,6 +170,12 @@ export const RegisterScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
+  logoheader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: SPACING.xl,
+  },
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -195,29 +202,32 @@ const styles = StyleSheet.create({
   },
   brand: {
     alignItems: "center",
-    marginBottom: SPACING.xl,
-  },
-  logo: {
-    width: 80,
-    height: 80,
     marginBottom: SPACING.m,
+    marginTop: -SPACING.xxl,
+},
+  logo: {
+    width: 60,
+    height: 60,
   },
+
   appName: {
-    fontSize: 26,
+    fontSize: 36,
     fontWeight: "800",
     color: COLORS.text,
     letterSpacing: -0.5,
   },
   tagline: {
-    fontSize: 14,
+    fontSize: 18,
     color: COLORS.textSecondary,
-    marginTop: 4,
+    alignSelf: "center",
+    marginBottom: SPACING.m,
   },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: RADIUS.xl,
     padding: SPACING.l,
-    ...SHADOW.md,
+    // ...SHADOW.md,
+    borderWidth: 1,
   },
   footer: {
     flexDirection: "row",
