@@ -11,6 +11,7 @@ import {
   Animated,
   Platform,
   StatusBar,
+  Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
@@ -29,63 +30,157 @@ import {
   AlertCircle,
   MapPin,
 } from "lucide-react-native";
-import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
+import {
+  COLORS,
+  SPACING,
+  RADIUS,
+  SHADOW,
+  WEB_MAX_WIDTH,
+} from "../constants/theme";
 import { Button } from "../components/ui/Button";
-import { ocrService, OCRResult } from "../services/ocrService";
+import { ocrService, OCRResult, OCRStage } from "../services/ocrService";
 
-// ─── Animated scanning bar ──────────────────────────────
-const ScanningAnimation = () => {
+const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+
+// ─── Animated scanning overlay on image ─────────────────
+const ScanOverlay = ({
+  imageHeight,
+  statusText,
+  statusHint,
+}: {
+  imageHeight: number;
+  statusText: string;
+  statusHint?: string;
+}) => {
   const translateY = useRef(new Animated.Value(0)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(translateY, { toValue: 260, duration: 1500, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 0, duration: 1500, useNativeDriver: true }),
-      ])
+        Animated.timing(translateY, {
+          toValue: imageHeight - 4,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(translateY, {
+          toValue: 0,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+      ]),
     );
     loop.start();
-    return () => loop.stop();
-  }, [translateY]);
+    return () => {
+      loop.stop();
+    };
+  }, [translateY, opacity, imageHeight]);
 
   return (
-    <View style={scanStyles.wrapper}>
-      <Animated.View style={[scanStyles.bar, { transform: [{ translateY }] }]} />
-      <View style={scanStyles.overlay}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={scanStyles.text}>Analyzing document...</Text>
-        <Text style={scanStyles.subtext}>Uploading to cloud & running AI extraction</Text>
+    <Animated.View style={[scanStyles.overlay, { opacity }]}>
+      <Animated.View
+        style={[scanStyles.bar, { transform: [{ translateY }] }]}
+      />
+      <View style={scanStyles.dimOverlay} />
+      <View style={scanStyles.labelContainer}>
+        <ActivityIndicator size="small" color={COLORS.white} />
+        <View>
+          <Text style={scanStyles.text}>{statusText}</Text>
+          {!!statusHint && <Text style={scanStyles.subtext}>{statusHint}</Text>}
+        </View>
       </View>
-    </View>
+    </Animated.View>
   );
 };
 
 const scanStyles = StyleSheet.create({
-  wrapper: { width: "100%", height: 300, borderRadius: RADIUS.l, backgroundColor: COLORS.surface, overflow: "hidden", position: "relative", marginBottom: SPACING.m },
-  bar: { position: "absolute", top: 0, left: 0, right: 0, height: 3, backgroundColor: COLORS.primary, borderRadius: 2, zIndex: 2 },
-  overlay: { flex: 1, justifyContent: "center", alignItems: "center" },
-  text: { fontSize: 16, fontWeight: "700", color: COLORS.text, marginTop: SPACING.m },
-  subtext: { fontSize: 13, color: COLORS.textSecondary, marginTop: 4 },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: RADIUS.l,
+    overflow: "hidden",
+    zIndex: 5,
+  },
+  bar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: COLORS.primary,
+    zIndex: 6,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  dimOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.25)",
+    borderRadius: RADIUS.l,
+  },
+  labelContainer: {
+    position: "absolute",
+    bottom: 24,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: RADIUS.full,
+  },
+  text: { fontSize: 14, fontWeight: "700", color: COLORS.white },
+  subtext: { fontSize: 12, color: "rgba(255,255,255,0.85)", marginTop: 2 },
 });
 
 // ─── Main Screen ────────────────────────────────────────
 
 export const OCRScannerScreen = ({ navigation }: any) => {
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [isPDF, setIsPDF] = useState(false);
+  const [pdfName, setPdfName] = useState<string>("");
   const [scanning, setScanning] = useState(false);
+  const [scanStatus, setScanStatus] = useState("Uploading...");
+  const [scanHint, setScanHint] = useState("Please wait");
   const [result, setResult] = useState<OCRResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const isPdfAsset = (asset: DocumentPicker.DocumentPickerAsset) => {
+    const mime = (asset.mimeType || "").toLowerCase();
+    const uri = (asset.uri || "").toLowerCase();
+    const name = (asset.name || "").toLowerCase();
+    return (
+      mime.includes("pdf") ||
+      name.endsWith(".pdf") ||
+      uri.endsWith(".pdf") ||
+      uri.includes(".pdf?")
+    );
+  };
 
   // ─── Image Picking ────────────────────────────────────
   const takePhoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== "granted") {
-      Alert.alert("Permission Needed", "Camera access is required to scan receipts.");
+      Alert.alert(
+        "Permission Needed",
+        "Camera access is required to scan receipts.",
+      );
       return;
     }
-    const res = await ImagePicker.launchCameraAsync({ quality: 0.8, base64: false });
+    const res = await ImagePicker.launchCameraAsync({
+      quality: 0.8,
+      base64: false,
+    });
     if (!res.canceled && res.assets[0]) {
       resetState();
+      setIsPDF(false);
       setImageUri(res.assets[0].uri);
     }
   };
@@ -98,6 +193,7 @@ export const OCRScannerScreen = ({ navigation }: any) => {
     });
     if (!res.canceled && res.assets[0]) {
       resetState();
+      setIsPDF(false);
       setImageUri(res.assets[0].uri);
     }
   };
@@ -107,14 +203,22 @@ export const OCRScannerScreen = ({ navigation }: any) => {
       type: ["image/*", "application/pdf"],
     });
     if (!res.canceled && res.assets?.[0]) {
+      const asset = res.assets[0];
       resetState();
-      setImageUri(res.assets[0].uri);
+      const pdf = isPdfAsset(asset);
+      setIsPDF(pdf);
+      setPdfName(pdf ? asset.name || "Document.pdf" : "");
+      setImageUri(asset.uri);
     }
   };
 
   const resetState = () => {
     setResult(null);
     setError(null);
+    setIsPDF(false);
+    setPdfName("");
+    setScanStatus("Uploading...");
+    setScanHint("Please wait");
   };
 
   // ─── OCR Scan (Cloudinary-first) ──────────────────────
@@ -123,25 +227,47 @@ export const OCRScannerScreen = ({ navigation }: any) => {
     setScanning(true);
     setError(null);
     setResult(null);
+    setScanStatus("Uploading...");
+    setScanHint("Sending document securely");
+
+    const applyStage = (stage: OCRStage) => {
+      if (stage === "uploading") {
+        setScanStatus("Uploading...");
+        setScanHint("Sending document securely");
+      } else {
+        setScanStatus("Scanning...");
+        setScanHint("Extracting details with AI");
+      }
+    };
 
     try {
-      const isPDF = imageUri.toLowerCase().includes(".pdf");
+      const isDocumentPDF = isPDF || imageUri.toLowerCase().includes(".pdf");
 
       let ocrResult: OCRResult;
-      if (isPDF) {
+      if (isDocumentPDF) {
         // PDFs: read as base64, send directly to backend
+        setScanStatus("Uploading...");
+        setScanHint("Preparing PDF for scan");
         const base64 = await readAsStringAsync(imageUri, {
           encoding: EncodingType.Base64,
         });
-        ocrResult = await ocrService.scanFromBase64(base64, "application/pdf");
+
+        ocrResult = await ocrService.scanFromBase64(
+          base64,
+          "application/pdf",
+          applyStage,
+        );
       } else {
         // Images: upload to Cloudinary → send URL to backend
-        ocrResult = await ocrService.scanFromUri(imageUri);
+        ocrResult = await ocrService.scanFromUri(imageUri, applyStage);
       }
 
       setResult(ocrResult);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to process the image. Please try again.";
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to process the image. Please try again.";
       setError(message);
     } finally {
       setScanning(false);
@@ -187,12 +313,15 @@ export const OCRScannerScreen = ({ navigation }: any) => {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.container} edges={["left", "right"]}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+        >
           <ChevronLeft size={24} color={COLORS.text} />
         </TouchableOpacity>
         <View style={styles.headerContent}>
@@ -204,7 +333,10 @@ export const OCRScannerScreen = ({ navigation }: any) => {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* ── Capture Options ──────────────────────────── */}
         {!imageUri && !scanning && (
           <>
@@ -221,23 +353,44 @@ export const OCRScannerScreen = ({ navigation }: any) => {
 
             <View style={styles.optionsGrid}>
               <TouchableOpacity style={styles.optionCard} onPress={takePhoto}>
-                <View style={[styles.optionIcon, { backgroundColor: COLORS.primaryLight }]}>
+                <View
+                  style={[
+                    styles.optionIcon,
+                    { backgroundColor: COLORS.primaryLight },
+                  ]}
+                >
                   <Camera size={28} color={COLORS.primary} />
                 </View>
                 <Text style={styles.optionTitle}>Camera</Text>
                 <Text style={styles.optionDesc}>Take a photo</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.optionCard} onPress={pickFromGallery}>
-                <View style={[styles.optionIcon, { backgroundColor: COLORS.successLight }]}>
+              <TouchableOpacity
+                style={styles.optionCard}
+                onPress={pickFromGallery}
+              >
+                <View
+                  style={[
+                    styles.optionIcon,
+                    { backgroundColor: COLORS.successLight },
+                  ]}
+                >
                   <ImageIcon size={28} color={COLORS.success} />
                 </View>
                 <Text style={styles.optionTitle}>Gallery</Text>
                 <Text style={styles.optionDesc}>Pick an image</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.optionCard} onPress={pickDocument}>
-                <View style={[styles.optionIcon, { backgroundColor: COLORS.warningLight }]}>
+              <TouchableOpacity
+                style={styles.optionCard}
+                onPress={pickDocument}
+              >
+                <View
+                  style={[
+                    styles.optionIcon,
+                    { backgroundColor: COLORS.warningLight },
+                  ]}
+                >
                   <FileText size={28} color={COLORS.warning} />
                 </View>
                 <Text style={styles.optionTitle}>File</Text>
@@ -247,22 +400,50 @@ export const OCRScannerScreen = ({ navigation }: any) => {
           </>
         )}
 
-        {/* ── Scanning Animation ───────────────────────── */}
-        {scanning && <ScanningAnimation />}
-
         {/* ── Preview + Scan ───────────────────────────── */}
-        {imageUri && !result && !scanning && (
+        {imageUri && !result && (
           <View style={styles.previewSection}>
-            <Image source={{ uri: imageUri }} style={styles.previewImage} resizeMode="contain" />
+            <View style={styles.imageContainer}>
+              {isPDF ? (
+                <View style={styles.pdfPreview}>
+                  <View style={styles.pdfIconCircle}>
+                    <FileText size={48} color={COLORS.primary} />
+                  </View>
+                  <Text style={styles.pdfTitle} numberOfLines={2}>
+                    {pdfName}
+                  </Text>
+                  <Text style={styles.pdfSubtext}>PDF Document</Text>
+                </View>
+              ) : (
+                <Image
+                  source={{ uri: imageUri }}
+                  style={styles.previewImage}
+                  resizeMode="contain"
+                />
+              )}
 
-            <View style={styles.previewActions}>
-              <TouchableOpacity
-                style={styles.changeButton}
-                onPress={() => { setImageUri(null); resetState(); }}
-              >
-                <RotateCcw size={16} color={COLORS.textSecondary} />
-                <Text style={styles.changeText}>Change Image</Text>
-              </TouchableOpacity>
+              {/* Change Image – top-left overlay */}
+              {!scanning && (
+                <TouchableOpacity
+                  style={styles.changeButton}
+                  onPress={() => {
+                    setImageUri(null);
+                    resetState();
+                  }}
+                >
+                  <RotateCcw size={14} color={COLORS.white} />
+                  <Text style={styles.changeText}>Change</Text>
+                </TouchableOpacity>
+              )}
+
+              {/* Scan animation overlay */}
+              {scanning && (
+                <ScanOverlay
+                  imageHeight={SCREEN_HEIGHT * 0.72}
+                  statusText={scanStatus}
+                  statusHint={scanHint}
+                />
+              )}
             </View>
 
             {error && (
@@ -272,12 +453,14 @@ export const OCRScannerScreen = ({ navigation }: any) => {
               </View>
             )}
 
-            <Button
-              title="Scan with AI"
-              onPress={handleScan}
-              icon={<Sparkles size={20} color={COLORS.white} />}
-              style={{ marginTop: SPACING.m }}
-            />
+            {!scanning && (
+              <Button
+                title="Scan with AI"
+                onPress={handleScan}
+                icon={<Sparkles size={20} color={COLORS.white} />}
+                style={{ marginTop: SPACING.m, width: "100%" }}
+              />
+            )}
           </View>
         )}
 
@@ -314,7 +497,11 @@ export const OCRScannerScreen = ({ navigation }: any) => {
               <Button
                 title="Rescan"
                 variant="outline"
-                onPress={() => { setResult(null); setError(null); setImageUri(null); }}
+                onPress={() => {
+                  setResult(null);
+                  setError(null);
+                  setImageUri(null);
+                }}
                 icon={<RotateCcw size={18} color={COLORS.primary} />}
                 style={{ flex: 0.6 }}
               />
@@ -332,8 +519,6 @@ export const OCRScannerScreen = ({ navigation }: any) => {
             )}
           </View>
         )}
-
-        <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -348,10 +533,11 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: SPACING.l,
-    paddingVertical: SPACING.m,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    paddingHorizontal: SPACING.m,
+    paddingTop: StatusBar.currentHeight
+      ? StatusBar.currentHeight + 4
+      : SPACING.xl,
+    paddingBottom: SPACING.s,
     backgroundColor: COLORS.background,
   },
   backBtn: {
@@ -373,10 +559,13 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   scrollContent: {
-    padding: SPACING.l,
+    paddingHorizontal: SPACING.m,
+    paddingTop: SPACING.s,
+    paddingBottom: SPACING.m,
     maxWidth: WEB_MAX_WIDTH,
     width: "100%",
     alignSelf: "center",
+    flexGrow: 1,
   },
 
   // Hero
@@ -444,32 +633,68 @@ const styles = StyleSheet.create({
 
   // Preview
   previewSection: {
+    flex: 1,
     alignItems: "center",
+  },
+  imageContainer: {
+    width: "100%",
+    height: SCREEN_HEIGHT * 0.72,
+    borderRadius: RADIUS.l,
+    backgroundColor: COLORS.surface,
+    overflow: "hidden",
+    position: "relative",
   },
   previewImage: {
     width: "100%",
-    height: 300,
+    height: "100%",
     borderRadius: RADIUS.l,
-    backgroundColor: COLORS.surface,
-    marginBottom: SPACING.m,
-  },
-  previewActions: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginBottom: SPACING.s,
   },
   changeButton: {
+    position: "absolute",
+    top: 12,
+    left: 12,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
     borderRadius: RADIUS.full,
-    backgroundColor: COLORS.surface,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    zIndex: 10,
   },
   changeText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
+    color: COLORS.white,
+  },
+
+  // PDF Preview
+  pdfPreview: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.l,
+    padding: SPACING.l,
+  },
+  pdfIconCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: COLORS.primaryLight,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: SPACING.m,
+  },
+  pdfTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: COLORS.text,
+    textAlign: "center",
+    marginBottom: 4,
+  },
+  pdfSubtext: {
+    fontSize: 13,
     color: COLORS.textSecondary,
   },
 

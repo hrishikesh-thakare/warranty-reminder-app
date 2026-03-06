@@ -28,6 +28,8 @@ export interface OCRResult {
   invoiceNumber: string;
 }
 
+export type OCRStage = "uploading" | "scanning";
+
 // ─── Service ────────────────────────────────────────────
 
 export const ocrService = {
@@ -35,11 +37,15 @@ export const ocrService = {
    * Upload the image to Cloudinary first, then send the secure URL
    * to the backend for Document AI processing.
    */
-  scanFromUri: async (imageUri: string): Promise<OCRResult> => {
+  scanFromUri: async (
+    imageUri: string,
+    onStageChange?: (stage: OCRStage) => void,
+  ): Promise<OCRResult> => {
     const user = auth.currentUser;
     if (!user) throw new Error("Not authenticated");
 
     // Step 1 — Upload to Cloudinary
+    onStageChange?.("uploading");
     const cloudinaryUrl = await uploadToCloudinary(imageUri, user.uid);
 
     // Step 2 — Send Cloudinary URL to backend OCR endpoint
@@ -49,6 +55,7 @@ export const ocrService = {
     console.log(`[OCR] Image URL: ${cloudinaryUrl}`);
 
     try {
+      onStageChange?.("scanning");
       const response = await fetch(`${BACKEND_URL}/api/ocr`, {
         method: "POST",
         headers: {
@@ -61,7 +68,9 @@ export const ocrService = {
       if (!response.ok) {
         const errorBody = await response.text();
         console.error("[OCR] Backend error:", response.status, errorBody);
-        throw new Error(`OCR request failed (${response.status}): ${errorBody}`);
+        throw new Error(
+          `OCR request failed (${response.status}): ${errorBody}`,
+        );
       }
 
       console.log("[OCR] Success");
@@ -78,13 +87,15 @@ export const ocrService = {
    */
   scanFromBase64: async (
     base64Image: string,
-    mimeType = "image/jpeg"
+    mimeType = "image/jpeg",
+    onStageChange?: (stage: OCRStage) => void,
   ): Promise<OCRResult> => {
     const user = auth.currentUser;
     if (!user) throw new Error("Not authenticated");
 
     const idToken = await user.getIdToken();
 
+    onStageChange?.("scanning");
     const response = await fetch(`${BACKEND_URL}/api/ocr`, {
       method: "POST",
       headers: {
@@ -108,11 +119,11 @@ export const ocrService = {
 
 async function uploadToCloudinary(
   imageUri: string,
-  userId: string
+  userId: string,
 ): Promise<string> {
   if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
     throw new Error(
-      "Cloudinary not configured. Set EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME and EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET."
+      "Cloudinary not configured. Set EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME and EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET.",
     );
   }
 
@@ -134,7 +145,7 @@ async function uploadToCloudinary(
   console.log(`[Cloudinary] Starting upload for: ${imageUri}`);
   const res = await fetch(
     `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
-    { method: "POST", body: formData }
+    { method: "POST", body: formData },
   );
 
   if (!res.ok) {
