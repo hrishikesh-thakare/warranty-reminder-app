@@ -46,7 +46,7 @@ export const EditProductScreen = ({ navigation, route }: any) => {
   // Service Info
   const [phone, setPhone] = useState("");
   const [website, setWebsite] = useState("");
-  const [address, setAddress] = useState("");
+
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -72,7 +72,7 @@ export const EditProductScreen = ({ navigation, route }: any) => {
       if (data.service_contacts && data.service_contacts.length > 0) {
         setPhone(data.service_contacts[0].phone || "");
         setWebsite(data.service_contacts[0].website || "");
-        setAddress(data.service_contacts[0].address || "");
+
       }
     } catch (error) {
       Alert.alert("Error", "Failed to load product details");
@@ -253,7 +253,6 @@ export const EditProductScreen = ({ navigation, route }: any) => {
         {
           phone: phone.trim(),
           website: website.trim(),
-          address: address.trim(),
         }
       );
 

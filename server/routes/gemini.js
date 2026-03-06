@@ -11,7 +11,6 @@ const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 const generateEmail = async (product, issue, userProfile) => {
   const userName = userProfile?.full_name || "Customer";
   const userPhone = userProfile?.phone_number || "Not provided";
-  const userAddress = userProfile?.address || "";
 
   const prompt = `
     Write a formal warranty claim email for the following product:
@@ -27,15 +26,13 @@ const generateEmail = async (product, issue, userProfile) => {
     User details:
     - Name: ${userName}
     - Phone: ${userPhone}
-    - Address: ${userAddress}
 
     IMPORTANT: 
     1. DO NOT use any markdown formatting (no **, #, etc.). 
     2. Write as a human customer, not an AI.
     3. Include a clear subject line at the top.
     4. Sign off with the user's name and phone number.
-    5. ONLY include the user's address in the sign-off or body IF the issue description suggests a need for pickup, shipping, home service, or replacement delivery. Otherwise, omit the address.
-    6.No Space after sincerely.
+    5. No Space after sincerely.
 
     Structure the email professionally and state that ${userName} is requesting a warranty claim for the ${product.brand} ${product.name}.
   `;

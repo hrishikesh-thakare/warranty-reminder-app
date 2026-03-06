@@ -398,15 +398,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
                   <Text style={styles.contactText}>{contact.website}</Text>
                 </TouchableOpacity>
               )}
-              {contact.address && (
-                <TouchableOpacity
-                  style={styles.contactRow}
-                  onPress={() => Linking.openURL(`geo:0,0?q=${encodeURIComponent(contact.address || "")}`)}
-                >
-                  <View style={styles.contactIcon}><MapPin size={16} color={COLORS.primary} /></View>
-                  <Text style={styles.contactText}>{contact.address}</Text>
-                </TouchableOpacity>
-              )}
+
             </View>
           </View>
         )}

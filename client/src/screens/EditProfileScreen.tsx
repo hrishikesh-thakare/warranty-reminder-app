@@ -16,20 +16,17 @@ import { userService } from "../services/userService";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
-import { ChevronLeft, User, Mail, Phone, MapPin, Navigation } from "lucide-react-native";
-import * as Location from "expo-location";
+import { ChevronLeft, User, Mail, Phone } from "lucide-react-native";
 import { UserProfile } from "../types";
 
 export const EditProfileScreen = ({ navigation }: any) => {
     const user = auth.currentUser;
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [fetchingLocation, setFetchingLocation] = useState(false);
     const [profile, setProfile] = useState<Partial<UserProfile>>({
         full_name: user?.displayName || "",
         email: user?.email || "",
         phone_number: "",
-        address: "",
     });
 
     useEffect(() => {
@@ -47,7 +44,6 @@ export const EditProfileScreen = ({ navigation }: any) => {
                     full_name: data.full_name || (user?.displayName || ""),
                     email: data.email || (user?.email || ""),
                     phone_number: data.phone_number || "",
-                    address: data.address || "",
                 });
             }
         } catch (error) {
@@ -57,44 +53,7 @@ export const EditProfileScreen = ({ navigation }: any) => {
         }
     };
 
-    const handleFetchLocation = async () => {
-        setFetchingLocation(true);
-        try {
-            const { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== "granted") {
-                Alert.alert("Permission denied", "We need location permission to fetch your address.");
-                return;
-            }
 
-            const location = await Location.getCurrentPositionAsync({});
-            const reverseGeocode = await Location.reverseGeocodeAsync({
-                latitude: location.coords.latitude,
-                longitude: location.coords.longitude,
-            });
-
-            if (reverseGeocode.length > 0) {
-                const addr = reverseGeocode[0];
-                const addressString = [
-                    addr.streetNumber,
-                    addr.street,
-                    addr.district,
-                    addr.city,
-                    addr.region,
-                    addr.postalCode,
-                    addr.country,
-                ]
-                    .filter(Boolean)
-                    .join(", ");
-
-                setProfile((prev) => ({ ...prev, address: addressString }));
-            }
-        } catch (error) {
-            console.error("Error fetching location", error);
-            Alert.alert("Error", "Could not fetch your location. Please enter it manually.");
-        } finally {
-            setFetchingLocation(false);
-        }
-    };
 
     const handleSave = async () => {
         if (!user) return;
@@ -175,39 +134,7 @@ export const EditProfileScreen = ({ navigation }: any) => {
                             icon={<Phone size={18} color={COLORS.textTertiary} />}
                         />
 
-                        <View style={styles.addressHeader}>
-                            <Text style={styles.labelOverride}>Current Address (Optional)</Text>
-                            <TouchableOpacity
-                                style={styles.fetchButton}
-                                onPress={handleFetchLocation}
-                                disabled={fetchingLocation}
-                            >
-                                {fetchingLocation ? (
-                                    <ActivityIndicator size="small" color={COLORS.primary} />
-                                ) : (
-                                    <>
-                                        <Navigation size={14} color={COLORS.primary} />
-                                        <Text style={styles.fetchText}>Auto-fetch</Text>
-                                    </>
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                        <Input
-                            placeholder="Enter your address for claims"
-                            value={profile.address}
-                            onChangeText={(text) => setProfile({ ...profile, address: text })}
-                            multiline
-                            numberOfLines={3}
-                            icon={<MapPin size={18} color={COLORS.textTertiary} />}
-                            style={{ minHeight: 80, textAlignVertical: "top" }}
-                            containerStyle={{ marginBottom: 0 }}
-                        />
 
-                        <View style={styles.infoBox}>
-                            <Text style={styles.infoText}>
-                                Adding your address helps brands arrange for pickup or send replacement parts more quickly.
-                            </Text>
-                        </View>
 
                         <Button
                             title="Save Profile"
@@ -296,30 +223,5 @@ const styles = StyleSheet.create({
         fontStyle: "italic",
         textAlign: "center",
     },
-    addressHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 8,
-        paddingHorizontal: 4,
-    },
-    labelOverride: {
-        fontSize: 13,
-        fontWeight: "600",
-        color: COLORS.textSecondary,
-    },
-    fetchButton: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingVertical: 4,
-        paddingHorizontal: 8,
-        borderRadius: RADIUS.s,
-        backgroundColor: COLORS.primaryLight,
-    },
-    fetchText: {
-        fontSize: 12,
-        fontWeight: "600",
-        color: COLORS.primary,
-    },
+
 });

@@ -24,7 +24,6 @@ export interface ServiceContact {
   phone?: string;
   email?: string;
   website?: string;
-  address?: string;
   notes?: string;
 }
 
@@ -33,6 +32,5 @@ export interface UserProfile {
   full_name: string;
   email: string;
   phone_number?: string;
-  address?: string;
   photo_url?: string;
 }

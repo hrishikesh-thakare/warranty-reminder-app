@@ -70,7 +70,7 @@ export const productService = {
 
   addProduct: async (
     product: Omit<Product, "id" | "created_at" | "user_id" | "family_id" | "added_by_email">,
-    contact?: { phone?: string; email?: string; website?: string; address?: string },
+    contact?: { phone?: string; email?: string; website?: string },
   ) => {
     const user = auth.currentUser;
     if (!user) throw new Error("No authenticated user");
@@ -88,7 +88,7 @@ export const productService = {
     };
 
     let autoFetchedContact: any = null;
-    const hasManualContact = contact && (contact.phone || contact.email || contact.website || contact.address);
+    const hasManualContact = contact && (contact.phone || contact.email || contact.website);
 
     // Auto-fetch FIRST, before saving the product, so the UI doesn't race
     if (!hasManualContact && product.brand) {
@@ -117,7 +117,6 @@ export const productService = {
             phone: supportInfo.support_phone || "",
             email: supportInfo.support_email || "",
             website: supportInfo.support_website || "",
-            address: "",
             auto_fetched: true,
           };
           console.log(`[ProductService] Auto-fetched support info ready for "${product.brand}"`);
@@ -146,7 +145,6 @@ export const productService = {
         phone: contact.phone || "",
         email: contact.email || "",
         website: contact.website || "",
-        address: contact.address || "",
       });
       newProduct.service_contacts = [contact];
     } else if (autoFetchedContact) {
@@ -234,7 +232,7 @@ export const productService = {
   updateProduct: async (
     id: string,
     updates: Partial<Product>,
-    contact?: { phone?: string; email?: string; website?: string; address?: string },
+    contact?: { phone?: string; email?: string; website?: string },
   ) => {
     const productRef = doc(db, "products", id);
     await updateDoc(productRef, updates);
@@ -247,7 +245,6 @@ export const productService = {
         phone: contact.phone || "",
         email: contact.email || "",
         website: contact.website || "",
-        address: contact.address || "",
       };
 
       if (updates.brand) {
