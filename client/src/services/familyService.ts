@@ -119,6 +119,21 @@ export const familyService = {
 
         const docRef = await addDoc(collection(db, "family_invitations"), invitationData);
 
+        // Get inviter's full name from user profile
+        let inviterName = "A family member";
+        try {
+            const userDoc = await getDoc(doc(db, "users", user.uid));
+            if (userDoc.exists()) {
+                const userData = userDoc.data();
+                inviterName = userData.full_name || user.displayName || user.email || "A family member";
+            } else {
+                inviterName = user.displayName || user.email || "A family member";
+            }
+        } catch (e) {
+            console.warn("Could not fetch inviter profile, using fallback", e);
+            inviterName = user.displayName || user.email || "A family member";
+        }
+
         // Call backend to send email
         try {
             const token = await user.getIdToken();
@@ -133,7 +148,7 @@ export const familyService = {
                 body: JSON.stringify({
                     familyName: familyName || "their family",
                     invitedEmail: email.toLowerCase(),
-                    inviterName: user.email || "A family member"
+                    inviterName: inviterName
                 })
             });
         } catch (e) {
