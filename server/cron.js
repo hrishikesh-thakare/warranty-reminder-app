@@ -1,7 +1,7 @@
 const cron = require("node-cron");
 const { db } = require("./firebase-admin"); // Assumes you have a firebase-admin setup
 const { sendEmail } = require("./services/emailService");
-const { addDays, format, differenceInDays } = require("date-fns");
+const { format, differenceInCalendarDays, parseISO, startOfDay } = require("date-fns");
 
 // Cron job to check for expiring warranties every day at 9 AM
 // 0 9 * * *
@@ -27,8 +27,8 @@ const runWarrantyChecks = async () => {
     for (const product of products) {
       if (!product.expiry_date) continue;
 
-      const expiryDate = new Date(product.expiry_date);
-      const diffDays = differenceInDays(expiryDate, now);
+      const expiryDate = parseISO(product.expiry_date);
+      const diffDays = differenceInCalendarDays(startOfDay(expiryDate), startOfDay(now));
 
       // Milestones: 30 days, 7 days, 0 days
       if ([30, 7, 0].includes(diffDays)) {

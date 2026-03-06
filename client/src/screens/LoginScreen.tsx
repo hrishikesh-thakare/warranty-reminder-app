@@ -13,7 +13,7 @@ import {
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { auth } from "../services/firebase";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut, sendEmailVerification } from "firebase/auth";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { ShieldCheck } from "lucide-react-native";
 import { GoogleLogin } from "../components/GoogleLogin";
@@ -43,7 +43,33 @@ export const LoginScreen = ({ navigation }: any) => {
     if (!validate()) return;
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+
+      if (!userCredential.user.emailVerified) {
+        // Block unverified users
+        await signOut(auth);
+
+        Alert.alert(
+          "Email Not Verified",
+          "Please check your inbox and verify your email address to log in.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Resend Email",
+              onPress: async () => {
+                try {
+                  await sendEmailVerification(userCredential.user);
+                  Alert.alert("Sent", "A new verification email has been sent.");
+                } catch (e: any) {
+                  Alert.alert("Error", e.message);
+                }
+              }
+            }
+          ]
+        );
+        return; // Prevent further execution/navigation
+      }
+
     } catch (error: any) {
       Alert.alert("Login Failed", error.message);
     } finally {
@@ -61,8 +87,8 @@ export const LoginScreen = ({ navigation }: any) => {
           <View style={styles.brand}>
             <View style={styles.logoheader}>
               <Image source={require("../../assets/icon.png")}
-              style={styles.logo}
-              resizeMode="contain"
+                style={styles.logo}
+                resizeMode="contain"
               />
               <Text style={styles.appName}>Xpire</Text>
             </View>

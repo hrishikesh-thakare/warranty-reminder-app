@@ -56,9 +56,27 @@ export const ProfileScreen = ({ navigation }: any) => {
   const handleTestNotification = async () => {
     try {
       await notificationService.sendTestNotification();
-      Alert.alert("Sent!", "You should see a local notification in a few seconds.");
+      Alert.alert("Sent!", "You should see a local notification in about 2 seconds.");
     } catch (error: any) {
       Alert.alert("Error", error.message || "Failed to send test notification.");
+    }
+  };
+
+  const handleTest30Day = async () => {
+    try {
+      await notificationService.send30DayTestNotification();
+      Alert.alert("Sent!", "Simulating 30-day warning in 2 seconds...");
+    } catch (error: any) {
+      Alert.alert("Error", error.message);
+    }
+  };
+
+  const handleTest7Day = async () => {
+    try {
+      await notificationService.send7DayTestNotification();
+      Alert.alert("Sent!", "Simulating 7-day warning in 2 seconds...");
+    } catch (error: any) {
+      Alert.alert("Error", error.message);
     }
   };
 
@@ -131,14 +149,26 @@ export const ProfileScreen = ({ navigation }: any) => {
           />
         </View>
 
-        {/* Testing Section — User requested this not be touched */}
+        {/* Testing Section */}
         <View style={styles.menuGroup}>
           <Text style={styles.groupTitle}>Testing</Text>
           <MenuItem
             icon={Bell}
-            label="Test Notification"
-            sublabel="Send a test local notification"
+            label="Simple Test Ping"
+            sublabel="Send a basic local notification"
             onPress={handleTestNotification}
+          />
+          <MenuItem
+            icon={Bell}
+            label="Mock 30-Day Alert"
+            sublabel="Simulate 30 days remaining"
+            onPress={handleTest30Day}
+          />
+          <MenuItem
+            icon={Bell}
+            label="Mock 7-Day Alert"
+            sublabel="Simulate 7 days remaining"
+            onPress={handleTest7Day}
           />
         </View>
 

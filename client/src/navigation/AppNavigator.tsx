@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { User, onAuthStateChanged } from "firebase/auth";
+import { User, onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "../services/firebase";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
@@ -54,14 +54,20 @@ export const AppNavigator = () => {
   };
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      if (user) {
-        checkInvitations();
-        syncVaultPin(user.uid);
-        notificationService.registerForPushNotificationsAsync();
-      } else {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user && !user.emailVerified) {
+        await signOut(auth);
+        setUser(null);
         setPendingInvitation(null);
+      } else {
+        setUser(user);
+        if (user) {
+          checkInvitations();
+          syncVaultPin(user.uid);
+          notificationService.registerForPushNotificationsAsync();
+        } else {
+          setPendingInvitation(null);
+        }
       }
       setLoading(false);
     });
@@ -80,7 +86,7 @@ export const AppNavigator = () => {
   return (
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {!!user ? (
+        {!!user && user.emailVerified ? (
           pendingInvitation ? (
             <Stack.Screen name="JoinFamily">
               {(props) => (

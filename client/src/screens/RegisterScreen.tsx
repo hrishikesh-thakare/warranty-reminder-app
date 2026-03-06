@@ -13,7 +13,7 @@ import {
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { db, auth } from "../services/firebase";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification, signOut } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
 import { ArrowLeft, User, Phone } from "lucide-react-native";
@@ -82,6 +82,18 @@ export const RegisterScreen = ({ navigation }: any) => {
         created_at: new Date().toISOString(),
       }, { merge: true });
 
+      // Send verification email
+      await sendEmailVerification(user);
+
+      // Immediately sign them out so they are forced to log in AFTER verifying
+      await signOut(auth);
+
+      Alert.alert(
+        "Check your email",
+        "We've sent a verification link to your email address. Please verify your email before logging in.",
+        [{ text: "OK", onPress: () => navigation.navigate("AuthLogin") }]
+      );
+
     } catch (error: any) {
       Alert.alert("Registration Failed", error.message);
     } finally {
@@ -103,8 +115,8 @@ export const RegisterScreen = ({ navigation }: any) => {
           <View style={styles.brand}>
             <View style={styles.logoheader}>
               <Image source={require("../../assets/icon.png")}
-              style={styles.logo}
-              resizeMode="contain"
+                style={styles.logo}
+                resizeMode="contain"
               />
               <Text style={styles.appName}>Xpire</Text>
             </View>
@@ -204,7 +216,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: SPACING.m,
     marginTop: -SPACING.xxl,
-},
+  },
   logo: {
     width: 60,
     height: 60,
