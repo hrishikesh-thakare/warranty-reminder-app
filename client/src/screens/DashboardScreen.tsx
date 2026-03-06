@@ -122,11 +122,11 @@ export const DashboardScreen = ({ navigation }: any) => {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.statsRow}>
+      {/* <View style={styles.statsRow}>
         <StatCard title="Total" value={stats.total} icon={CheckCircle} color={COLORS.primary} />
         <StatCard title="Expiring" value={stats.expiringSoon} icon={Clock} color={COLORS.warning} />
         <StatCard title="Expired" value={stats.expired} icon={AlertTriangle} color={COLORS.danger} />
-      </View>
+      </View> */}
 
       <View style={styles.searchSection}>
         <View style={styles.searchBar}>
@@ -321,8 +321,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   searchSection: {
+    paddingTop: SPACING.m,
     flexDirection: "row",
-    paddingHorizontal: SPACING.l,
+    // paddingHorizontal: SPACING.l,
     gap: SPACING.s,
     marginBottom: SPACING.s,
   },
@@ -354,7 +355,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   categoryList: {
-    paddingHorizontal: SPACING.l,
+    paddingHorizontal: SPACING.m,
     gap: SPACING.s,
     marginBottom: SPACING.m,
   },
