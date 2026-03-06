@@ -42,6 +42,8 @@ import * as WebBrowser from "expo-web-browser";
 import { auth } from "../services/firebase";
 import { familyService } from "../services/familyService";
 import { Modal, TextInput, KeyboardAvoidingView } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ShieldCheck, Eye, EyeOff, Unlock, Lock } from "lucide-react-native";
 
 
 export const ProductDetailScreen = ({ route, navigation }: any) => {
@@ -58,6 +60,58 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [issueDescription, setIssueDescription] = useState("");
   const [showIssueInput, setShowIssueInput] = useState(false);
+
+  // Vault State
+  const [vaultModalVisible, setVaultModalVisible] = useState(false);
+  const [vaultPin, setVaultPin] = useState("");
+  const [pendingDocUri, setPendingDocUri] = useState<string | null>(null);
+  const [vaultError, setVaultError] = useState(false);
+  const [showVaultPin, setShowVaultPin] = useState(false);
+
+  const hashPin = (pin: string): string => {
+    let hash = 0;
+    for (let i = 0; i < pin.length; i++) {
+      const char = pin.charCodeAt(i);
+      hash = (hash << 5) - hash + char;
+      hash |= 0;
+    }
+    return hash.toString(36);
+  };
+
+  const handleOpenDocument = async (uri: string) => {
+    try {
+      const storedHash = await AsyncStorage.getItem("digilocker_pin_hash");
+      if (!storedHash) {
+        // If no PIN is set, allow opening but maybe warn? 
+        // For now, let's keep it simple as the user didn't ask for mandatory setup here.
+        WebBrowser.openBrowserAsync(uri);
+      } else {
+        setPendingDocUri(uri);
+        setVaultModalVisible(true);
+      }
+    } catch (e) {
+      WebBrowser.openBrowserAsync(uri);
+    }
+  };
+
+  const handleVerifyVault = async () => {
+    try {
+      const storedHash = await AsyncStorage.getItem("digilocker_pin_hash");
+      if (storedHash && hashPin(vaultPin) === storedHash) {
+        setVaultModalVisible(false);
+        setVaultPin("");
+        setVaultError(false);
+        if (pendingDocUri) {
+          WebBrowser.openBrowserAsync(pendingDocUri);
+        }
+      } else {
+        setVaultError(true);
+        setVaultPin("");
+      }
+    } catch (e) {
+      Alert.alert("Error", "Could not verify PIN.");
+    }
+  };
 
   const handleOpenEmailApp = () => {
     if (!emailDraft) return;
@@ -254,7 +308,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
     const isPDF = uri.toLowerCase().includes("pdf");
 
     return (
-      <TouchableOpacity style={styles.docCard} onPress={() => WebBrowser.openBrowserAsync(uri)}>
+      <TouchableOpacity style={styles.docCard} onPress={() => handleOpenDocument(uri)}>
         <View style={styles.docIcon}>
           <FileText size={20} color={COLORS.primary} />
         </View>
@@ -446,6 +500,8 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
           </View>
         </Modal>
 
+
+        {/* Email Draft Modal */}
         <Modal visible={emailModalVisible} animationType="slide">
           <SafeAreaView style={styles.fullscreenModal}>
             <View style={styles.modalHeader}>
@@ -459,7 +515,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
                 style={styles.emailInput}
                 value={emailDraft}
                 multiline
-                editable={false} // Allow copy but not edit
+                editable={false}
               />
             </View>
             <View style={styles.modalFooter}>
@@ -481,6 +537,60 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
           </SafeAreaView>
         </Modal>
 
+        {/* Vault PIN Modal */}
+        <Modal visible={vaultModalVisible} transparent animationType="slide">
+          <View style={styles.vaultOverlay}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === "ios" ? "padding" : "height"}
+              style={styles.vaultContent}
+            >
+              <View style={styles.vaultIconContainer}>
+                <ShieldCheck size={48} color={COLORS.primary} />
+              </View>
+              <Text style={styles.vaultTitle}>Secure Vault</Text>
+              <Text style={styles.vaultSubtitle}>Enter your PIN to preview document</Text>
+
+              <View style={styles.pinContainer}>
+                <TextInput
+                  style={[styles.pinInput, vaultError && styles.pinError]}
+                  value={vaultPin}
+                  onChangeText={(t) => { setVaultPin(t); setVaultError(false); }}
+                  placeholder="••••"
+                  placeholderTextColor={COLORS.textTertiary}
+                  keyboardType="numeric"
+                  secureTextEntry={!showVaultPin}
+                  maxLength={6}
+                  autoFocus
+                />
+                <TouchableOpacity onPress={() => setShowVaultPin(!showVaultPin)} style={styles.eyeIcon}>
+                  {showVaultPin ? <EyeOff size={18} color={COLORS.textSecondary} /> : <Eye size={18} color={COLORS.textSecondary} />}
+                </TouchableOpacity>
+              </View>
+
+              {vaultError && <Text style={styles.vaultErrorText}>Incorrect PIN</Text>}
+
+              <View style={styles.vaultActions}>
+                <Button
+                  title="Cancel"
+                  variant="outline"
+                  onPress={() => {
+                    setVaultModalVisible(false);
+                    setVaultPin("");
+                    setVaultError(false);
+                  }}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  title="Unlock"
+                  onPress={handleVerifyVault}
+                  style={{ flex: 1 }}
+                  icon={<Unlock size={18} color={COLORS.white} />}
+                />
+              </View>
+            </KeyboardAvoidingView>
+          </View>
+        </Modal>
+
         {canModify && (
           <View style={styles.dangerZone}>
             <Button
@@ -496,7 +606,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </SafeAreaView >
   );
 };
 
@@ -770,6 +880,80 @@ const styles = StyleSheet.create({
     padding: SPACING.l,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+  },
+  // Vault Styles
+  vaultOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  vaultContent: {
+    width: "90%",
+    maxWidth: 400,
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.xl,
+    alignItems: "center",
+    ...SHADOW.lg,
+  },
+  vaultIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: RADIUS.xl,
+    backgroundColor: COLORS.primaryLight,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: SPACING.l,
+  },
+  vaultTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: COLORS.text,
+    marginBottom: SPACING.xs,
+  },
+  vaultSubtitle: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.xl,
+    textAlign: "center",
+  },
+  pinContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    width: "100%",
+    marginBottom: SPACING.m,
+  },
+  pinInput: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.m,
+    padding: SPACING.m,
+    fontSize: 20,
+    fontWeight: "700",
+    color: COLORS.text,
+    textAlign: "center",
+    letterSpacing: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pinError: {
+    borderColor: COLORS.danger,
+  },
+  eyeIcon: {
+    position: "absolute",
+    right: SPACING.m,
+  },
+  vaultErrorText: {
+    color: COLORS.danger,
+    marginBottom: SPACING.m,
+    fontWeight: "500",
+  },
+  vaultActions: {
+    flexDirection: "row",
+    gap: SPACING.m,
+    width: "100%",
+    marginTop: SPACING.m,
   },
 });
 
