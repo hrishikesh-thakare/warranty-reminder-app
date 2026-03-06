@@ -8,6 +8,7 @@ import {
   Platform,
   ScrollView,
   TouchableOpacity,
+  Image,
 } from "react-native";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -99,8 +100,15 @@ export const RegisterScreen = ({ navigation }: any) => {
             <ArrowLeft size={20} color={COLORS.text} />
           </TouchableOpacity>
 
-          <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>Start tracking your warranties</Text>
+          <View style={styles.brand}>
+            <Image
+              source={require("../../assets/icon.png")}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+            <Text style={styles.appName}>Xpire</Text>
+            <Text style={styles.tagline}>Start tracking your warranties</Text>
+          </View>
 
           <View style={styles.card}>
             <Input
@@ -185,17 +193,25 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xl,
     ...SHADOW.sm,
   },
-  title: {
+  brand: {
+    alignItems: "center",
+    marginBottom: SPACING.xl,
+  },
+  logo: {
+    width: 80,
+    height: 80,
+    marginBottom: SPACING.m,
+  },
+  appName: {
     fontSize: 26,
     fontWeight: "800",
     color: COLORS.text,
-    marginBottom: SPACING.xs,
-    letterSpacing: -0.3,
+    letterSpacing: -0.5,
   },
-  subtitle: {
+  tagline: {
     fontSize: 14,
     color: COLORS.textSecondary,
-    marginBottom: SPACING.l,
+    marginTop: 4,
   },
   card: {
     backgroundColor: COLORS.card,

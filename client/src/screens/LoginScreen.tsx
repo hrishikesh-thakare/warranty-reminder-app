@@ -8,6 +8,7 @@ import {
   Platform,
   ScrollView,
   TouchableOpacity,
+  Image,
 } from "react-native";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -58,9 +59,11 @@ export const LoginScreen = ({ navigation }: any) => {
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
           <View style={styles.brand}>
-            <View style={styles.logoCircle}>
-              <ShieldCheck size={28} color={COLORS.white} />
-            </View>
+            <Image
+              source={require("../../assets/icon.png")}
+              style={styles.logo}
+              resizeMode="contain"
+            />
             <Text style={styles.appName}>Xpire</Text>
             <Text style={styles.tagline}>Your warranties, organized.</Text>
           </View>
@@ -130,15 +133,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: SPACING.xl,
   },
-  logoCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: COLORS.primary,
-    alignItems: "center",
-    justifyContent: "center",
+  logo: {
+    width: 80,
+    height: 80,
     marginBottom: SPACING.m,
-    ...SHADOW.md,
   },
   appName: {
     fontSize: 26,

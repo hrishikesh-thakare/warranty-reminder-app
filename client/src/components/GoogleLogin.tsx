@@ -6,7 +6,7 @@ import * as Linking from "expo-linking";
 import { auth, db, GoogleAuthProvider, signInWithCredential } from "../services/firebase";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { COLORS, SPACING, RADIUS, SHADOW } from "../constants/theme";
-import { Chrome } from "lucide-react-native";
+import { GoogleIcon } from "./icons/GoogleIcon";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -120,7 +120,7 @@ export const GoogleLogin = ({ loading: parentLoading }: { loading?: boolean }) =
                 activeOpacity={0.8}
             >
                 <View style={styles.googleIcon}>
-                    <Chrome size={20} color={COLORS.text} />
+                    <GoogleIcon />
                 </View>
                 <Text style={styles.buttonText}>
                     {isLoading ? "Signing in..." : "Continue with Google"}
