@@ -11,6 +11,7 @@ import {
   Platform,
   FlatList,
   StatusBar,
+  Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
@@ -28,6 +29,8 @@ import {
   Clock,
   LayoutGrid,
   List as ListIcon,
+  SlidersHorizontal,
+  ChevronDown,
 } from "lucide-react-native";
 import { Snackbar } from "../components/ui/Snackbar";
 
@@ -35,10 +38,28 @@ export const DashboardScreen = ({ navigation }: any) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [selectedDateFilters, setSelectedDateFilters] = useState<string[]>([]);
+
+  const dateFilters = [
+    { id: "today", label: "Expires Today" },
+    { id: "7days", label: "Within 7 Days" },
+    { id: "30days", label: "8 to 30 Days" },
+    { id: "90days", label: "1 to 3 Months" },
+    { id: "180days", label: "3 to 6 Months" },
+    { id: "365days", label: "6 Months to 1 Year" },
+    { id: "expired", label: "Already Expired" },
+  ];
+
+  const toggleDateFilter = (id: string) => {
+    setSelectedDateFilters(prev =>
+      prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]
+    );
+  };
 
   const loadProducts = async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -88,9 +109,33 @@ export const DashboardScreen = ({ navigation }: any) => {
       const matchesCategory = selectedCategory
         ? product.category === selectedCategory
         : true;
-      return matchesSearch && matchesCategory;
+
+      // Date filtering logic
+      let matchesDate = true;
+      if (selectedDateFilters.length > 0) {
+        const expiryDate = new Date(product.expiry_date);
+        const today = new Date();
+
+        // Normalize to UTC midnight for reliable day difference
+        const utcl = Date.UTC(expiryDate.getFullYear(), expiryDate.getMonth(), expiryDate.getDate());
+        const utc2 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+        const diffDays = Math.floor((utcl - utc2) / (1000 * 60 * 60 * 24));
+
+        matchesDate = selectedDateFilters.some(filterId => {
+          if (filterId === "expired") return diffDays < 0;
+          if (filterId === "today") return diffDays === 0;
+          if (filterId === "7days") return diffDays > 0 && diffDays <= 7;
+          if (filterId === "30days") return diffDays > 7 && diffDays <= 30;
+          if (filterId === "90days") return diffDays > 30 && diffDays <= 90;
+          if (filterId === "180days") return diffDays > 90 && diffDays <= 180;
+          if (filterId === "365days") return diffDays > 180 && diffDays <= 365;
+          return false;
+        });
+      }
+
+      return matchesSearch && matchesCategory && matchesDate;
     });
-  }, [products, searchQuery, selectedCategory]);
+  }, [products, searchQuery, selectedCategory, selectedDateFilters]);
 
   const categories = useMemo(() => {
     const unique = new Set(products.map((p) => p.category).filter(Boolean));
@@ -145,13 +190,14 @@ export const DashboardScreen = ({ navigation }: any) => {
           )}
         </View>
         <TouchableOpacity
-          style={styles.viewToggle}
-          onPress={() => setViewMode((prev) => (prev === "list" ? "grid" : "list"))}
+          style={[styles.viewToggle, selectedDateFilters.length > 0 && styles.filterActive]}
+          onPress={() => setShowFilterModal(true)}
         >
-          {viewMode === "list" ? (
-            <LayoutGrid size={18} color={COLORS.text} />
-          ) : (
-            <ListIcon size={18} color={COLORS.text} />
+          <SlidersHorizontal size={18} color={selectedDateFilters.length > 0 ? COLORS.primary : COLORS.text} />
+          {selectedDateFilters.length > 0 && (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{selectedDateFilters.length}</Text>
+            </View>
           )}
         </TouchableOpacity>
       </View>
@@ -159,14 +205,14 @@ export const DashboardScreen = ({ navigation }: any) => {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.categoryList}
+        contentContainerStyle={[styles.categoryList, { marginBottom: SPACING.m }]}
       >
         <TouchableOpacity
           style={[styles.categoryChip, !selectedCategory && styles.categoryChipActive]}
           onPress={() => setSelectedCategory(null)}
         >
           <Text style={[styles.categoryText, !selectedCategory && styles.categoryTextActive]}>
-            All
+            All Categories
           </Text>
         </TouchableOpacity>
         {categories.map((cat) => (
@@ -189,6 +235,11 @@ export const DashboardScreen = ({ navigation }: any) => {
           {selectedCategory || "All Products"}
           <Text style={styles.countText}> ({filteredProducts.length})</Text>
         </Text>
+        {selectedDateFilters.length > 0 && (
+          <TouchableOpacity onPress={() => setSelectedDateFilters([])}>
+            <Text style={styles.clearFilters}>Clear Expiry Filters</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -237,6 +288,62 @@ export const DashboardScreen = ({ navigation }: any) => {
         )}
       </View>
       <Snackbar message={snackbarMessage} onHide={() => setSnackbarMessage(null)} />
+
+      {/* Filter Modal */}
+      <Modal
+        visible={showFilterModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowFilterModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={styles.modalDismiss}
+            activeOpacity={1}
+            onPress={() => setShowFilterModal(false)}
+          />
+          <View style={styles.filterMenu}>
+            <View style={styles.filterMenuHeader}>
+              <Text style={styles.filterMenuTitle}>Filter by Expiry</Text>
+              <TouchableOpacity onPress={() => setShowFilterModal(false)}>
+                <X size={20} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.filterList}>
+              {dateFilters.map((filter) => (
+                <TouchableOpacity
+                  key={filter.id}
+                  style={styles.filterOption}
+                  onPress={() => toggleDateFilter(filter.id)}
+                >
+                  <Text style={[
+                    styles.filterOptionLabel,
+                    selectedDateFilters.includes(filter.id) && styles.filterOptionLabelActive
+                  ]}>
+                    {filter.label}
+                  </Text>
+                  <View style={[
+                    styles.checkbox,
+                    selectedDateFilters.includes(filter.id) && styles.checkboxChecked
+                  ]}>
+                    {selectedDateFilters.includes(filter.id) && (
+                      <CheckCircle size={14} color={COLORS.white} />
+                    )}
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TouchableOpacity
+              style={styles.applyButton}
+              onPress={() => setShowFilterModal(false)}
+            >
+              <Text style={styles.applyButtonText}>Apply Filters</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -376,14 +483,43 @@ const styles = StyleSheet.create({
   categoryTextActive: {
     color: COLORS.white,
   },
+  dateChip: {
+    paddingHorizontal: SPACING.m,
+    paddingVertical: 8,
+    borderRadius: RADIUS.m,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginRight: SPACING.s,
+  },
+  dateChipActive: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.primary,
+  },
+  dateText: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+  },
+  dateTextActive: {
+    color: COLORS.primary,
+  },
   listHeader: {
     paddingHorizontal: SPACING.l,
     paddingBottom: SPACING.s,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   listTitle: {
     fontSize: 15,
     fontWeight: "600",
     color: COLORS.text,
+  },
+  clearFilters: {
+    fontSize: 12,
+    color: COLORS.primary,
+    fontWeight: "600",
   },
   countText: {
     color: COLORS.textSecondary,
@@ -426,5 +562,99 @@ const styles = StyleSheet.create({
   emptySubtext: {
     fontSize: 14,
     color: COLORS.textSecondary,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+  },
+  modalDismiss: {
+    flex: 1,
+  },
+  filterMenu: {
+    backgroundColor: COLORS.background,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    padding: SPACING.l,
+    maxHeight: "80%",
+  },
+  filterMenuHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: SPACING.l,
+  },
+  filterMenuTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  filterList: {
+    marginBottom: SPACING.l,
+  },
+  filterOption: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: SPACING.m,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  filterOptionLabel: {
+    fontSize: 15,
+    color: COLORS.text,
+    fontWeight: "500",
+  },
+  filterOptionLabelActive: {
+    color: COLORS.primary,
+    fontWeight: "600",
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: COLORS.textTertiary,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkboxChecked: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  filterBadge: {
+    position: "absolute",
+    top: -5,
+    right: -5,
+    backgroundColor: COLORS.danger,
+    borderRadius: 10,
+    width: 18,
+    height: 18,
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 2,
+    borderColor: COLORS.background,
+  },
+  filterBadgeText: {
+    color: COLORS.white,
+    fontSize: 9,
+    fontWeight: "bold",
+  },
+  filterActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.surface,
+  },
+  applyButton: {
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.m,
+    height: 50,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: SPACING.m,
+  },
+  applyButtonText: {
+    color: COLORS.white,
+    fontSize: 16,
+    fontWeight: "700",
   },
 });

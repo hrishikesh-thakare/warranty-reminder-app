@@ -52,7 +52,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [canModify, setCanModify] = useState(false);
-  const [updatingClaim, setUpdatingClaim] = useState(false);
+
 
   // OpenAI Email Generation State
   const [emailModalVisible, setEmailModalVisible] = useState(false);
@@ -227,20 +227,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
     }, [productId])
   );
 
-  const handleClaimToggle = async () => {
-    if (!product) return;
-    setUpdatingClaim(true);
-    try {
-      const newStatus = !product.claim_filed;
-      await productService.updateClaimStatus(productId, newStatus);
-      setProduct({ ...product, claim_filed: newStatus });
-      Alert.alert("Success", newStatus ? "Claim marked as filed!" : "Claim status cleared.");
-    } catch (error) {
-      Alert.alert("Error", "Failed to update claim status");
-    } finally {
-      setUpdatingClaim(false);
-    }
-  };
+
 
   const handleDelete = () => {
     Alert.alert("Delete Product", "This action cannot be undone.", [
@@ -399,27 +386,7 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
           </View>
         </View>
 
-        {/* Claim Status */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Warranty Claim</Text>
-          <View style={styles.claimCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.claimTitle}>
-                {product.claim_filed ? "Claim Filed ✓" : "No Claims Filed"}
-              </Text>
-              <Text style={styles.claimSubtitle}>
-                {product.claim_filed ? "You have marked this as claimed." : "Tap to mark a warranty claim."}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.toggleButton, product.claim_filed ? styles.toggleActive : styles.toggleInactive]}
-              onPress={handleClaimToggle}
-              disabled={updatingClaim}
-            >
-              <View style={[styles.toggleKnob, product.claim_filed ? styles.knobActive : styles.knobInactive]} />
-            </TouchableOpacity>
-          </View>
-        </View>
+
 
         {/* Documents */}
         <View style={styles.section}>
@@ -723,51 +690,7 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: COLORS.surface,
   },
-  claimCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.l,
-    padding: SPACING.m,
-    ...SHADOW.sm,
-  },
-  claimTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: COLORS.text,
-    marginBottom: 2,
-  },
-  claimSubtitle: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    maxWidth: 200,
-  },
-  toggleButton: {
-    width: 48,
-    height: 28,
-    borderRadius: 14,
-    padding: 2,
-    justifyContent: "center",
-  },
-  toggleActive: {
-    backgroundColor: COLORS.success,
-  },
-  toggleInactive: {
-    backgroundColor: COLORS.border,
-  },
-  toggleKnob: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.white,
-  },
-  knobActive: {
-    alignSelf: "flex-end",
-  },
-  knobInactive: {
-    alignSelf: "flex-start",
-  },
+
   docCard: {
     flexDirection: "row",
     alignItems: "center",

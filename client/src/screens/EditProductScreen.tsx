@@ -50,7 +50,11 @@ export const EditProductScreen = ({ navigation, route }: any) => {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [years, setYears] = useState("0");
+  const [months, setMonths] = useState("0");
+  const [expiryDate, setExpiryDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showExpiryPicker, setShowExpiryPicker] = useState(false);
 
   useEffect(() => {
     loadProduct();
@@ -66,6 +70,24 @@ export const EditProductScreen = ({ navigation, route }: any) => {
         setPurchaseDate(parseISO(data.purchase_date));
       }
       setDuration(data.warranty_duration.toString());
+      if (data.expiry_date) {
+        const expDate = parseISO(data.expiry_date);
+        setExpiryDate(expDate);
+
+        // Calculate years/months for display
+        const purDate = parseISO(data.purchase_date);
+        const totalMonths = Math.max(0,
+          (expDate.getFullYear() - purDate.getFullYear()) * 12 +
+          (expDate.getMonth() - purDate.getMonth())
+        );
+        setYears(Math.floor(totalMonths / 12).toString());
+        setMonths((totalMonths % 12).toString());
+      } else {
+        const purDate = parseISO(data.purchase_date);
+        setExpiryDate(addMonths(purDate, data.warranty_duration));
+        setYears(Math.floor(data.warranty_duration / 12).toString());
+        setMonths((data.warranty_duration % 12).toString());
+      }
       setInvoiceUri(data.invoice_url || null);
       setWarrantyCardUri(data.warranty_card_url || null);
 
@@ -204,7 +226,10 @@ export const EditProductScreen = ({ navigation, route }: any) => {
       Alert.alert("Missing Field", "Please enter a product name.");
       return;
     }
-    if (!duration || parseInt(duration, 10) <= 0) {
+    const y = parseInt(years, 10) || 0;
+    const m = parseInt(months, 10) || 0;
+
+    if (y === 0 && m === 0) {
       Alert.alert("Invalid Duration", "Please enter a valid warranty duration.");
       return;
     }
@@ -234,8 +259,10 @@ export const EditProductScreen = ({ navigation, route }: any) => {
         throw new Error("Failed to upload documents.");
       }
 
-      const warrantyDuration = parseInt(duration, 10);
-      const expiryDate = addMonths(purchaseDate, warrantyDuration);
+      const y = parseInt(years, 10) || 0;
+      const m = parseInt(months, 10) || 0;
+      const warrantyDuration = (y * 12) + m;
+      const finalExpiryDate = expiryDate;
 
       await productService.updateProduct(
         productId,
@@ -246,9 +273,9 @@ export const EditProductScreen = ({ navigation, route }: any) => {
           purchase_date: purchaseDate.toISOString(),
           warranty_duration: warrantyDuration,
           warranty_unit: "months",
-          expiry_date: expiryDate.toISOString(),
-          invoice_url: finalInvoiceUrl || undefined,
-          warranty_card_url: finalWarrantyCardUrl || undefined,
+          expiry_date: finalExpiryDate.toISOString(),
+          invoice_url: finalInvoiceUrl || "",
+          warranty_card_url: finalWarrantyCardUrl || "",
         },
         {
           phone: phone.trim(),
@@ -259,9 +286,17 @@ export const EditProductScreen = ({ navigation, route }: any) => {
       // Reschedule notification
       await notificationService.scheduleWarrantyNotifications(
         name.trim(),
-        expiryDate.toISOString(),
+        finalExpiryDate.toISOString(),
         productId
       );
+
+      // ─── Immediate Email Catch-up ────────────────────────
+      try {
+        const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
+        await fetch(`${BACKEND_URL}/api/cron/check-single/${productId}`);
+      } catch (e) {
+        console.warn("Could not trigger immediate email check:", e);
+      }
 
       Alert.alert("Success", "Product updated successfully!");
       navigation.goBack();
@@ -274,7 +309,39 @@ export const EditProductScreen = ({ navigation, route }: any) => {
 
   const onChangeDate = (event: any, selectedDate?: Date) => {
     setShowDatePicker(Platform.OS === "ios");
-    if (selectedDate) setPurchaseDate(selectedDate);
+    if (selectedDate) {
+      setPurchaseDate(selectedDate);
+      const y = parseInt(years, 10) || 0;
+      const m = parseInt(months, 10) || 0;
+      setExpiryDate(addMonths(selectedDate, (y * 12) + m));
+    }
+  };
+
+  const onChangeExpiry = (event: any, selectedDate?: Date) => {
+    setShowExpiryPicker(Platform.OS === "ios");
+    if (selectedDate) {
+      setExpiryDate(selectedDate);
+      const totalMonths = Math.max(0,
+        (selectedDate.getFullYear() - purchaseDate.getFullYear()) * 12 +
+        (selectedDate.getMonth() - purchaseDate.getMonth())
+      );
+      setYears(Math.floor(totalMonths / 12).toString());
+      setMonths((totalMonths % 12).toString());
+    }
+  };
+
+  const onYearsChange = (text: string) => {
+    setYears(text);
+    const y = parseInt(text, 10) || 0;
+    const m = parseInt(months, 10) || 0;
+    setExpiryDate(addMonths(purchaseDate, (y * 12) + m));
+  };
+
+  const onMonthsChange = (text: string) => {
+    setMonths(text);
+    const y = parseInt(years, 10) || 0;
+    const m = parseInt(text, 10) || 0;
+    setExpiryDate(addMonths(purchaseDate, (y * 12) + m));
   };
 
   if (loading) {
@@ -335,10 +402,37 @@ export const EditProductScreen = ({ navigation, route }: any) => {
                 </TouchableOpacity>
               </View>
               <View style={{ flex: 1, marginLeft: SPACING.s }}>
+                <Text style={styles.label}>Expiry Date</Text>
+                <TouchableOpacity
+                  style={styles.datePicker}
+                  onPress={() => setShowExpiryPicker(true)}
+                >
+                  <CalendarIcon size={18} color={COLORS.danger} />
+                  <Text style={styles.dateText}>
+                    {format(expiryDate, "dd MMM yyyy")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={styles.sectionDivider} />
+
+            <View style={styles.row}>
+              <View style={{ flex: 1, marginRight: SPACING.s }}>
                 <Input
-                  label="Duration (Months)"
-                  value={duration}
-                  onChangeText={setDuration}
+                  label="Years"
+                  placeholder="0"
+                  value={years}
+                  onChangeText={onYearsChange}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1, marginLeft: SPACING.s }}>
+                <Input
+                  label="Months"
+                  placeholder="0"
+                  value={months}
+                  onChangeText={onMonthsChange}
                   keyboardType="numeric"
                 />
               </View>
@@ -351,6 +445,16 @@ export const EditProductScreen = ({ navigation, route }: any) => {
                 display="default"
                 onChange={onChangeDate}
                 maximumDate={new Date()}
+              />
+            )}
+
+            {showExpiryPicker && (
+              <DateTimePicker
+                value={expiryDate}
+                mode="date"
+                display="default"
+                onChange={onChangeExpiry}
+                minimumDate={purchaseDate}
               />
             )}
           </View>
@@ -429,6 +533,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.text,
     marginBottom: SPACING.m,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: COLORS.borderLight,
+    marginVertical: SPACING.m,
   },
   row: {
     flexDirection: "row",

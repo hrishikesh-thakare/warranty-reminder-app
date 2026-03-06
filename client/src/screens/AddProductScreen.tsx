@@ -48,7 +48,11 @@ export const AddProductScreen = ({ navigation }: any) => {
 
 
   const [loading, setLoading] = useState(false);
+  const [expiryDate, setExpiryDate] = useState(addMonths(new Date(), 12));
+  const [years, setYears] = useState("1");
+  const [months, setMonths] = useState("0");
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showExpiryPicker, setShowExpiryPicker] = useState(false);
 
   // Reset form when screen is blurred (e.g. going back or switching tabs)
   useFocusEffect(
@@ -89,6 +93,10 @@ export const AddProductScreen = ({ navigation }: any) => {
 
         if (!isNaN(parsed.getTime())) {
           setPurchaseDate(parsed);
+          // Default to 1 year expiry
+          setExpiryDate(addMonths(parsed, 12));
+          setYears("1");
+          setMonths("0");
         }
       }
       // seller_name, total_amount, invoice_number are informational from OCR;
@@ -213,21 +221,18 @@ export const AddProductScreen = ({ navigation }: any) => {
     setBrand("");
     setCategory("Electronics");
     setPurchaseDate(new Date());
+    setExpiryDate(addMonths(new Date(), 12));
+    setYears("1");
+    setMonths("0");
     setDuration("");
     setWarrantyUnit("months");
     setInvoiceUri(null);
     setWarrantyCardUri(null);
-    // Note: phone, email, etc. were removed in a previous cleanup, 
-    // but if they were here, they'd be reset too.
   };
 
   const handleSubmit = async () => {
     if (!name.trim()) {
       Alert.alert("Missing Field", "Please enter a product name.");
-      return;
-    }
-    if (!duration || parseInt(duration, 10) <= 0) {
-      Alert.alert("Invalid Duration", "Please enter a valid warranty duration (positive number).");
       return;
     }
 
@@ -251,9 +256,10 @@ export const AddProductScreen = ({ navigation }: any) => {
         throw new Error("Failed to upload documents. Please check your connection.");
       }
 
-      const warrantyDuration = parseInt(duration, 10);
-      const durationInMonths = warrantyUnit === "years" ? warrantyDuration * 12 : warrantyDuration;
-      const expiryDate = addMonths(purchaseDate, durationInMonths);
+      const y = parseInt(years, 10) || 0;
+      const m = parseInt(months, 10) || 0;
+      const durationInMonths = (y * 12) + m;
+      const finalExpiryDate = expiryDate;
 
       const newProduct = await productService.addProduct(
         {
@@ -262,8 +268,8 @@ export const AddProductScreen = ({ navigation }: any) => {
           category,
           purchase_date: purchaseDate.toISOString(),
           warranty_duration: durationInMonths,
-          warranty_unit: warrantyUnit,
-          expiry_date: expiryDate.toISOString(),
+          warranty_unit: "months",
+          expiry_date: finalExpiryDate.toISOString(),
           invoice_url: invoiceUrl,
           warranty_card_url: warrantyCardUrl,
         }
@@ -273,11 +279,19 @@ export const AddProductScreen = ({ navigation }: any) => {
       try {
         await notificationService.scheduleWarrantyNotifications(
           name.trim(),
-          expiryDate.toISOString(),
+          finalExpiryDate.toISOString(),
           newProduct.id
         );
       } catch (e) {
         console.warn("Could not schedule notifications:", e);
+      }
+
+      // ─── Immediate Email Catch-up ────────────────────────
+      try {
+        const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
+        await fetch(`${BACKEND_URL}/api/cron/check-single/${newProduct.id}`);
+      } catch (e) {
+        console.warn("Could not trigger immediate email check:", e);
       }
 
       const successMsg = "Product added! Support details were auto-fetched for " + brand.trim() + ".";
@@ -295,7 +309,39 @@ export const AddProductScreen = ({ navigation }: any) => {
     setShowDatePicker(Platform.OS === "ios");
     if (selectedDate) {
       setPurchaseDate(selectedDate);
+      const y = parseInt(years, 10) || 0;
+      const m = parseInt(months, 10) || 0;
+      setExpiryDate(addMonths(selectedDate, (y * 12) + m));
     }
+  };
+
+  const onChangeExpiry = (event: any, selectedDate?: Date) => {
+    setShowExpiryPicker(Platform.OS === "ios");
+    if (selectedDate) {
+      setExpiryDate(selectedDate);
+
+      // Calculate years/months from difference
+      const totalMonths = Math.max(0,
+        (selectedDate.getFullYear() - purchaseDate.getFullYear()) * 12 +
+        (selectedDate.getMonth() - purchaseDate.getMonth())
+      );
+      setYears(Math.floor(totalMonths / 12).toString());
+      setMonths((totalMonths % 12).toString());
+    }
+  };
+
+  const onYearsChange = (text: string) => {
+    setYears(text);
+    const y = parseInt(text, 10) || 0;
+    const m = parseInt(months, 10) || 0;
+    setExpiryDate(addMonths(purchaseDate, (y * 12) + m));
+  };
+
+  const onMonthsChange = (text: string) => {
+    setMonths(text);
+    const y = parseInt(years, 10) || 0;
+    const m = parseInt(text, 10) || 0;
+    setExpiryDate(addMonths(purchaseDate, (y * 12) + m));
   };
 
   return (
@@ -348,31 +394,38 @@ export const AddProductScreen = ({ navigation }: any) => {
                 </TouchableOpacity>
               </View>
               <View style={{ flex: 1, marginLeft: SPACING.s }}>
+                <Text style={styles.label}>Expiry Date</Text>
+                <TouchableOpacity style={styles.datePicker} onPress={() => setShowExpiryPicker(true)}>
+                  <CalendarIcon size={18} color={COLORS.danger} />
+                  <Text style={styles.dateText}>{format(expiryDate, "dd MMM yyyy")}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={styles.sectionDivider} />
+
+            <View style={styles.row}>
+              <View style={{ flex: 1, marginRight: SPACING.s }}>
                 <Input
-                  label="Duration"
-                  placeholder="12"
-                  value={duration}
-                  onChangeText={setDuration}
+                  label="Years"
+                  placeholder="0"
+                  value={years}
+                  onChangeText={onYearsChange}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1, marginLeft: SPACING.s }}>
+                <Input
+                  label="Months"
+                  placeholder="0"
+                  value={months}
+                  onChangeText={onMonthsChange}
                   keyboardType="numeric"
                 />
               </View>
             </View>
 
-            {/* Unit toggle */}
-            <View style={styles.unitRow}>
-              <TouchableOpacity
-                style={[styles.unitBtn, warrantyUnit === "months" && styles.unitBtnActive]}
-                onPress={() => setWarrantyUnit("months")}
-              >
-                <Text style={[styles.unitText, warrantyUnit === "months" && styles.unitTextActive]}>Months</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.unitBtn, warrantyUnit === "years" && styles.unitBtnActive]}
-                onPress={() => setWarrantyUnit("years")}
-              >
-                <Text style={[styles.unitText, warrantyUnit === "years" && styles.unitTextActive]}>Years</Text>
-              </TouchableOpacity>
-            </View>
+
 
             {showDatePicker && (
               <DateTimePicker
@@ -381,6 +434,16 @@ export const AddProductScreen = ({ navigation }: any) => {
                 display="default"
                 onChange={onChangeDate}
                 maximumDate={new Date()}
+              />
+            )}
+
+            {showExpiryPicker && (
+              <DateTimePicker
+                value={expiryDate}
+                mode="date"
+                display="default"
+                onChange={onChangeExpiry}
+                minimumDate={purchaseDate}
               />
             )}
           </View>
@@ -477,6 +540,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.text,
     marginBottom: SPACING.m,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: COLORS.borderLight,
+    marginVertical: SPACING.m,
   },
   row: {
     flexDirection: "row",

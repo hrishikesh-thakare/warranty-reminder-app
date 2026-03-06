@@ -42,6 +42,11 @@ export const ProductCard = ({ product, onPress, compact }: ProductCardProps) => 
         </View>
         <Text style={styles.compactName} numberOfLines={2}>{product.name}</Text>
         <Text style={styles.compactBrand} numberOfLines={1}>{product.brand}</Text>
+        <View style={styles.addedByChip}>
+          <Text style={styles.addedByText} numberOfLines={1}>
+            👤 {product.added_by_name?.split(" ")[0] || "User"}
+          </Text>
+        </View>
         <View style={[styles.statusDot, { backgroundColor: status.color }]} />
       </TouchableOpacity>
     );
@@ -60,7 +65,14 @@ export const ProductCard = ({ product, onPress, compact }: ProductCardProps) => 
           </View>
         </View>
         <Text style={styles.brand}>{product.brand}</Text>
-        <Text style={styles.date}>Expires {format(expiryDate, "dd MMM yyyy")}</Text>
+        <View style={styles.cardFooter}>
+          <Text style={styles.date}>Expires {format(expiryDate, "dd MMM yyyy")}</Text>
+          <View style={styles.addedByChip}>
+            <Text style={styles.addedByText}>
+              👤 {product.added_by_name || "User"}
+            </Text>
+          </View>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -155,5 +167,24 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  cardFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  addedByChip: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.s,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  addedByText: {
+    fontSize: 10,
+    color: COLORS.textSecondary,
+    fontWeight: "500",
   },
 });

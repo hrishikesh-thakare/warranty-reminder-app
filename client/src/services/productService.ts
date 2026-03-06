@@ -84,6 +84,7 @@ export const productService = {
       user_id: user.uid,
       family_id: familyId,
       added_by_email: user.email,
+      added_by_name: user.displayName || (userDoc.exists() ? userDoc.data().full_name : null) || "Unknown",
       created_at: new Date().toISOString()
     };
 

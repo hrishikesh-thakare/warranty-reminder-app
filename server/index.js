@@ -38,7 +38,7 @@ if (process.env.VERCEL !== "1") {
 // ─── Health check ───────────────────────────────────────
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
-// ─── Cron Endpoint (For Vercel Cron to trigger) ─────────
+// ─── Cron Endpoints (For Vercel or manual triggers) ─────
 app.get("/api/cron/check", async (req, res) => {
   console.log("Triggering manual warranty check via endpoint...");
   try {
@@ -46,6 +46,16 @@ app.get("/api/cron/check", async (req, res) => {
     res.json({ message: "Cron check completed" });
   } catch (error) {
     console.error("Manual cron check failed:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+const { checkSingleProduct } = require("./cron");
+app.get("/api/cron/check-single/:productId", async (req, res) => {
+  try {
+    const result = await checkSingleProduct(req.params.productId);
+    res.json(result);
+  } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });

@@ -15,6 +15,7 @@ export interface Product {
   claim_filed?: boolean;
   created_at?: string;
   added_by_email?: string;
+  added_by_name?: string;
 }
 
 export interface ServiceContact {
