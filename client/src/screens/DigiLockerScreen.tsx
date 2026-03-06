@@ -38,6 +38,7 @@ import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { Button } from "../components/ui/Button";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { userService } from "../services/userService";
 
 const { width } = Dimensions.get("window");
 const COLUMN_COUNT = width > 600 ? 4 : 2;
@@ -104,7 +105,16 @@ export const DigiLockerScreen = ({ navigation }: any) => {
       return;
     }
     try {
-      await AsyncStorage.setItem(PIN_STORAGE_KEY, hashPin(newPin));
+      const pinHash = hashPin(newPin);
+      await AsyncStorage.setItem(PIN_STORAGE_KEY, pinHash);
+
+      // Save to Firebase for persistence after re-bundle
+      if (auth.currentUser) {
+        await userService.updateUserProfile(auth.currentUser.uid, {
+          vault_pin_hash: pinHash
+        });
+      }
+
       setHasPinSet(true);
       setIsSettingPin(false);
       setIsLocked(false);

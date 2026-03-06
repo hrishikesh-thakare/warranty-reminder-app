@@ -54,9 +54,9 @@ const getDistance = (
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(lat1 * (Math.PI / 180)) *
-      Math.cos(lat2 * (Math.PI / 180)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) *
+    Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
 };
@@ -316,11 +316,11 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
   const mapRegion: Region | undefined =
     userLat && userLng
       ? {
-          latitude: userLat,
-          longitude: userLng,
-          latitudeDelta: 0.08,
-          longitudeDelta: 0.08,
-        }
+        latitude: userLat,
+        longitude: userLng,
+        latitudeDelta: 0.08,
+        longitudeDelta: 0.08,
+      }
       : undefined;
 
   const visibleCenters = centers.slice(0, visibleCount);
@@ -647,13 +647,7 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity
-              style={styles.detailActionBtn}
-              onPress={() => openInMaps(selected)}
-            >
-              <Navigation size={18} color={COLORS.primary} />
-              <Text style={styles.detailActionText}>Directions</Text>
-            </TouchableOpacity>
+
 
             {details.maps_url && (
               <TouchableOpacity

@@ -33,4 +33,5 @@ export interface UserProfile {
   email: string;
   phone_number?: string;
   photo_url?: string;
+  vault_pin_hash?: string;
 }

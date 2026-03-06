@@ -82,9 +82,17 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
     try {
       const storedHash = await AsyncStorage.getItem("digilocker_pin_hash");
       if (!storedHash) {
-        // If no PIN is set, allow opening but maybe warn? 
-        // For now, let's keep it simple as the user didn't ask for mandatory setup here.
-        WebBrowser.openBrowserAsync(uri);
+        Alert.alert(
+          "Vault PIN Required",
+          "You must set a Vault PIN before viewing documents. Please go to the Vault tab to set your PIN.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Go to Vault",
+              onPress: () => navigation.navigate("MainApp", { screen: "Locker" })
+            }
+          ]
+        );
       } else {
         setPendingDocUri(uri);
         setVaultModalVisible(true);
@@ -493,8 +501,8 @@ export const ProductDetailScreen = ({ route, navigation }: any) => {
                 multiline
               />
               <View style={styles.modalActions}>
-                <Button title="Cancel" variant="outline" onPress={() => setShowIssueInput(false)} style={{ width: 100 }} />
-                <Button title="Generate" variant="primary" onPress={handleGenerateEmail} loading={loadingEmail} style={{ width: 100 }} />
+                <Button title="Cancel" variant="outline" onPress={() => setShowIssueInput(false)} style={{ flex: 1 }} />
+                <Button title="Generate" variant="primary" onPress={handleGenerateEmail} loading={loadingEmail} style={{ flex: 1 }} />
               </View>
             </View>
           </View>

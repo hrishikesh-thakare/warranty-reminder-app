@@ -19,6 +19,9 @@ import { notificationService } from "../services/notificationService";
 import { View, ActivityIndicator } from "react-native";
 import { COLORS } from "../constants/theme";
 
+import { userService } from "../services/userService";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
 const Stack = createNativeStackNavigator();
 
 export const AppNavigator = () => {
@@ -39,16 +42,28 @@ export const AppNavigator = () => {
     }
   };
 
+  const syncVaultPin = async (uid: string) => {
+    try {
+      const profile = await userService.getUserProfile(uid);
+      if (profile?.vault_pin_hash) {
+        await AsyncStorage.setItem("digilocker_pin_hash", profile.vault_pin_hash);
+      }
+    } catch (error) {
+      console.error("Error syncing vault pin:", error);
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
-      setLoading(false);
       if (user) {
         checkInvitations();
+        syncVaultPin(user.uid);
         notificationService.registerForPushNotificationsAsync();
       } else {
         setPendingInvitation(null);
       }
+      setLoading(false);
     });
 
     return unsubscribe;

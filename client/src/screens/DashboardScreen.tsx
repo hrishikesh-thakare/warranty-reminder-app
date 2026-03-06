@@ -114,12 +114,12 @@ export const DashboardScreen = ({ navigation }: any) => {
           <Text style={styles.greeting}>Hello, {auth.currentUser?.displayName || "Overview"}</Text>
           <Text style={styles.title}>My Warranties</Text>
         </View>
-        <TouchableOpacity
+        {/* <TouchableOpacity
           style={styles.addButton}
           onPress={() => navigation.navigate("AddProduct")}
         >
           <Plus size={20} color={COLORS.white} />
-        </TouchableOpacity>
+        </TouchableOpacity> */}
       </View>
 
       {/* <View style={styles.statsRow}>

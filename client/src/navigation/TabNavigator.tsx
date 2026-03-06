@@ -28,7 +28,7 @@ export const TabNavigator = () => {
           backgroundColor: COLORS.card,
           borderTopWidth: 0,
           paddingBottom: Platform.OS === "ios" ? 24 : 8,
-          paddingTop: 8,
+          // paddingTop: 0,
           height: Platform.OS === "ios" ? 88 : 64,
           elevation: 8,
           shadowColor: "#000",
