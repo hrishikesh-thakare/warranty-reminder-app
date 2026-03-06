@@ -15,6 +15,7 @@ import { OCRScannerScreen } from "../screens/OCRScannerScreen";
 import { ServiceCenterMapScreen } from "../screens/ServiceCenterMapScreen";
 import { EditProfileScreen } from "../screens/EditProfileScreen";
 import { familyService, FamilyInvitation } from "../services/familyService";
+import { notificationService } from "../services/notificationService";
 import { View, ActivityIndicator } from "react-native";
 import { COLORS } from "../constants/theme";
 
@@ -44,6 +45,7 @@ export const AppNavigator = () => {
       setLoading(false);
       if (user) {
         checkInvitations();
+        notificationService.registerForPushNotificationsAsync();
       } else {
         setPendingInvitation(null);
       }

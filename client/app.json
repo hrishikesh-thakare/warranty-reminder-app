@@ -31,7 +31,8 @@
         "READ_MEDIA_VIDEO",
         "READ_MEDIA_AUDIO",
         "WRITE_EXTERNAL_STORAGE",
-        "READ_EXTERNAL_STORAGE"
+        "READ_EXTERNAL_STORAGE",
+        "POST_NOTIFICATIONS"
       ],
       "config": {
         "googleMaps": {
@@ -53,7 +54,8 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-notifications"
     ]
   }
 }
