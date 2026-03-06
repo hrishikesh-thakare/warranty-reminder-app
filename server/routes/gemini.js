@@ -23,6 +23,7 @@ const generateEmail = async (product, issue, userProfile) => {
     - Warranty Expires: ${product.expiry_date}
     - Issue: ${issue || "stopped working unexpectedly"}
     
+    This user details should be used at the end only.
     User details:
     - Name: ${userName}
     - Phone: ${userPhone}
@@ -34,6 +35,7 @@ const generateEmail = async (product, issue, userProfile) => {
     3. Include a clear subject line at the top.
     4. Sign off with the user's name and phone number.
     5. ONLY include the user's address in the sign-off or body IF the issue description suggests a need for pickup, shipping, home service, or replacement delivery. Otherwise, omit the address.
+    6.No Space after sincerely.
 
     Structure the email professionally and state that ${userName} is requesting a warranty claim for the ${product.brand} ${product.name}.
   `;
