@@ -9,7 +9,6 @@ import {
   Platform,
   FlatList,
   StatusBar,
-  Dimensions,
   Animated,
   PanResponder,
 } from "react-native";
@@ -27,31 +26,42 @@ import {
   ExternalLink,
   Plus,
   Minus,
+  Maximize2,
 } from "lucide-react-native";
-import { COLORS, SPACING, RADIUS, SHADOW, WEB_MAX_WIDTH } from "../constants/theme";
+import {
+  COLORS,
+  SPACING,
+  RADIUS,
+  SHADOW,
+  WEB_MAX_WIDTH,
+} from "../constants/theme";
 import {
   placesService,
   ServiceCenter,
   PlaceDetails,
 } from "../services/placesService";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
-
 // Helper function to calculate straight-line distance (in km) using Haversine formula
-const getDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-  const R = 6371; // Radius of the earth in km
+const getDistance = (
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+) => {
+  const R = 6371;
   const dLat = (lat2 - lat1) * (Math.PI / 180);
   const dLon = (lon2 - lon1) * (Math.PI / 180);
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    Math.cos(lat1 * (Math.PI / 180)) *
+      Math.cos(lat2 * (Math.PI / 180)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  const d = R * c;
-  return d;
+  return R * c;
 };
 
-// ─── Main Screen ────────────────────────────────────────
+const PLACES_BATCH_SIZE = 5;
 
 export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
   const brand: string = route.params?.brand || "";
@@ -65,14 +75,15 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
   const [details, setDetails] = useState<PlaceDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PLACES_BATCH_SIZE);
+
   const mapRef = useRef<MapView>(null);
   const listRef = useRef<FlatList>(null);
   const [currentRegion, setCurrentRegion] = useState<Region | null>(null);
 
-  // In-memory cache: place_id → PlaceDetails (persists for the lifetime of this screen)
   const detailsCache = useRef<Map<string, PlaceDetails>>(new Map()).current;
 
-  // ─── Swipe-to-dismiss for detail card ─────────────────
   const cardTranslateY = useRef(new Animated.Value(400)).current;
 
   const dismissCard = useCallback(() => {
@@ -83,11 +94,10 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
     }).start(() => {
       setSelected(null);
       setDetails(null);
-      cardTranslateY.setValue(400); // reset for next time
+      cardTranslateY.setValue(400);
     });
   }, [cardTranslateY]);
 
-  // Slide in whenever details arrive
   useEffect(() => {
     if (details) {
       cardTranslateY.setValue(400);
@@ -97,19 +107,19 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         bounciness: 4,
       }).start();
     }
-  }, [details]);
+  }, [details, cardTranslateY]);
 
   const panResponder = useRef(
     PanResponder.create({
-      // Only claim gesture when moving downward — this lets taps on buttons pass through
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
-      onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onMoveShouldSetPanResponder: (_, g) =>
+        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
       onPanResponderMove: (_, g) => {
         if (g.dy > 0) cardTranslateY.setValue(g.dy);
       },
       onPanResponderRelease: (_, g) => {
         if (g.dy > 80 || g.vy > 0.8) {
-          // Dismiss
           Animated.timing(cardTranslateY, {
             toValue: 600,
             duration: 220,
@@ -120,7 +130,6 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
             cardTranslateY.setValue(400);
           });
         } else {
-          // Snap back
           Animated.spring(cardTranslateY, {
             toValue: 0,
             useNativeDriver: true,
@@ -128,41 +137,45 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
           }).start();
         }
       },
-    })
+    }),
   ).current;
 
-  // ─── Load location & fetch centers ────────────────────
+  useEffect(() => {
+    setVisibleCount(Math.min(PLACES_BATCH_SIZE, centers.length));
+  }, [centers.length]);
+
   useEffect(() => {
     (async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") {
-          setError("Location permission is required to find nearby service centers.");
+          setError(
+            "Location permission is required to find nearby service centers.",
+          );
           setLoading(false);
           return;
         }
 
         const servicesEnabled = await Location.hasServicesEnabledAsync();
         if (!servicesEnabled) {
-          setError("Location services are disabled on your device. Please turn them on in your Settings to find nearby service centers.");
+          setError(
+            "Location services are disabled on your device. Please enable them to continue.",
+          );
           setLoading(false);
           return;
         }
 
-        // Retry helper — Android emulators often need a moment after the
-        // location is set in Extended Controls before the GPS provider
-        // starts reporting.  We try up to 3 times with a 2-second gap.
         const MAX_RETRIES = 3;
         const RETRY_DELAY_MS = 2000;
         let loc: Location.LocationObject | null = null;
 
         for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-          // 1. Try last-known position first (fast, never throws)
           try {
             loc = await Location.getLastKnownPositionAsync({});
-          } catch (_) { /* swallow */ }
+          } catch (_) {
+            // Intentionally ignored.
+          }
 
-          // 2. Fall back to getCurrentPositionAsync with low accuracy + timeout
           if (!loc) {
             try {
               loc = await Location.getCurrentPositionAsync({
@@ -172,14 +185,13 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
             } catch (e: any) {
               console.log(
                 `[ServiceCenterMap] Attempt ${attempt}/${MAX_RETRIES} failed:`,
-                e.message
+                e.message,
               );
             }
           }
 
-          if (loc) break; // success – stop retrying
+          if (loc) break;
 
-          // Wait before the next attempt (skip wait on the last try)
           if (attempt < MAX_RETRIES) {
             await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
           }
@@ -197,23 +209,31 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
           brand,
           product,
           latitude,
-          longitude
+          longitude,
         );
 
-        // Calculate distance for each and sort
-        const sortedResults = results.map(center => {
-          center.distance = getDistance(latitude, longitude, center.lat, center.lng);
-          return center;
-        }).sort((a, b) => (a.distance || 0) - (b.distance || 0));
+        const sortedResults = results
+          .map((center) => ({
+            ...center,
+            distance: getDistance(latitude, longitude, center.lat, center.lng),
+          }))
+          .sort((a, b) => (a.distance || 0) - (b.distance || 0));
 
         setCenters(sortedResults);
       } catch (err: any) {
-        console.log("[ServiceCenterMap] Location unavailable, handled gracefully:", err.message);
+        console.log(
+          "[ServiceCenterMap] Location unavailable, handled gracefully:",
+          err.message,
+        );
 
-        // Make the error user friendly
         const errMsg = err.message || "";
-        if (errMsg.includes("Location provider is unavailable") || errMsg.includes("location is unavailable")) {
-          setError("Current location is temporarily unavailable. If you are on an emulator, please manually open the emulator location settings and set an active location (e.g. Mumbai) so the GPS can get a fix. After setting the location, go back to the previous screen and come back here to retry.");
+        if (
+          errMsg.includes("Location provider is unavailable") ||
+          errMsg.includes("location is unavailable")
+        ) {
+          setError(
+            "Current location is temporarily unavailable. If you are on an emulator, set an active location (for example Mumbai) and retry.",
+          );
         } else {
           setError(errMsg || "Failed to find service centers nearby.");
         }
@@ -223,37 +243,48 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
     })();
   }, [brand, product]);
 
-  // ─── Load details for selected center ─────────────────
-  const handleSelectCenter = async (center: ServiceCenter, fromMarker = false) => {
+  const getDetailsWithCache = useCallback(
+    async (placeId: string) => {
+      const cached = detailsCache.get(placeId);
+      if (cached) return cached;
+
+      const fetched = await placesService.getDetails(placeId);
+      detailsCache.set(placeId, fetched);
+      return fetched;
+    },
+    [detailsCache],
+  );
+
+  const handleSelectCenter = async (
+    center: ServiceCenter,
+    fromMarker = false,
+  ) => {
     setSelected(center);
     setDetails(null);
     setDetailsLoading(true);
 
-    // Pan the map to the selected center
-    mapRef.current?.animateToRegion({
+    const targetRegion: Region = {
       latitude: center.lat,
       longitude: center.lng,
       latitudeDelta: 0.02,
       longitudeDelta: 0.02,
-    }, 500);
+    };
 
-    // Scroll list to the selected item if triggered from a marker
+    mapRef.current?.animateToRegion(targetRegion, 500);
+
     if (fromMarker) {
-      const idx = centers.findIndex(c => c.place_id === center.place_id);
-      if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0 });
+      const idx = centers.findIndex((c) => c.place_id === center.place_id);
+      if (idx >= 0) {
+        listRef.current?.scrollToIndex({
+          index: idx,
+          animated: true,
+          viewPosition: 0,
+        });
+      }
     }
 
     try {
-      // ── Check cache first ─────────────────────────────────
-      const cached = detailsCache.get(center.place_id);
-      if (cached) {
-        setDetails(cached);
-        setDetailsLoading(false);
-        return;
-      }
-      // ── Cache miss: fetch from API ──────────────────────────
-      const d = await placesService.getDetails(center.place_id);
-      detailsCache.set(center.place_id, d); // store in cache
+      const d = await getDetailsWithCache(center.place_id);
       setDetails(d);
     } catch (err) {
       console.warn("Failed to load place details:", err);
@@ -262,19 +293,84 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
     }
   };
 
-  // ─── Open in Maps ─────────────────────────────────────
   const openInMaps = (center: ServiceCenter) => {
     const url = Platform.select({
       ios: `maps:0,0?q=${center.lat},${center.lng}(${encodeURIComponent(center.name)})`,
       android: `geo:${center.lat},${center.lng}?q=${center.lat},${center.lng}(${encodeURIComponent(center.name)})`,
       default: `https://www.google.com/maps/search/?api=1&query=${center.lat},${center.lng}`,
     });
-    Linking.openURL(url);
+    Linking.openURL(url || "https://www.google.com/maps");
   };
 
-  // ─── Rating Stars ─────────────────────────────────────
-  const RatingBadge = ({ rating, total }: { rating: number | null; total?: number }) => {
+  const openCenterWebsite = async (center: ServiceCenter) => {
+    try {
+      const d = await getDetailsWithCache(center.place_id);
+      if (d.website) {
+        await Linking.openURL(d.website);
+      }
+    } catch (err) {
+      console.warn("Failed to open website:", err);
+    }
+  };
+
+  const mapRegion: Region | undefined =
+    userLat && userLng
+      ? {
+          latitude: userLat,
+          longitude: userLng,
+          latitudeDelta: 0.08,
+          longitudeDelta: 0.08,
+        }
+      : undefined;
+
+  const visibleCenters = centers.slice(0, visibleCount);
+  const hasMoreCenters = visibleCount < centers.length;
+
+  const handleZoom = (direction: "in" | "out") => {
+    const region = currentRegion || mapRegion;
+    if (!region) return;
+
+    const factor = direction === "in" ? 0.5 : 2;
+    const newRegion: Region = {
+      ...region,
+      latitudeDelta: region.latitudeDelta * factor,
+      longitudeDelta: region.longitudeDelta * factor,
+    };
+
+    mapRef.current?.animateToRegion(newRegion, 300);
+    setCurrentRegion(newRegion);
+  };
+
+  const renderMapMarkers = () => (
+    <>
+      {centers.map((center) => {
+        return (
+          <Marker
+            key={center.place_id}
+            coordinate={{ latitude: center.lat, longitude: center.lng }}
+            title={center.name}
+            description={center.address}
+            pinColor={
+              selected?.place_id === center.place_id
+                ? COLORS.primary
+                : "#E63946"
+            }
+            onPress={() => handleSelectCenter(center, true)}
+          />
+        );
+      })}
+    </>
+  );
+
+  const RatingBadge = ({
+    rating,
+    total,
+  }: {
+    rating: number | null;
+    total?: number;
+  }) => {
     if (!rating) return null;
+
     return (
       <View style={styles.ratingBadge}>
         <Star size={14} color="#F59E0B" fill="#F59E0B" />
@@ -284,67 +380,89 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
     );
   };
 
-  // ─── Center Card ──────────────────────────────────────
-  const CenterCard = ({ center }: { center: ServiceCenter }) => {
+  const CenterRow = ({ center }: { center: ServiceCenter }) => {
     const isSelected = selected?.place_id === center.place_id;
+
     return (
       <TouchableOpacity
-        style={[styles.centerCard, isSelected && styles.centerCardSelected]}
+        style={[styles.centerRow, isSelected && styles.centerRowSelected]}
         onPress={() => handleSelectCenter(center)}
-        activeOpacity={0.7}
+        activeOpacity={0.75}
       >
-        <View style={styles.centerCardIcon}>
-          <MapPin size={20} color={COLORS.primary} />
-        </View>
-        <View style={styles.centerCardContent}>
-          <Text style={styles.centerName} numberOfLines={1}>
-            {center.name}
-          </Text>
-          <Text style={styles.centerAddress} numberOfLines={2}>
-            {center.address}
-          </Text>
-          <View style={styles.centerMeta}>
-            <RatingBadge rating={center.rating} total={center.user_ratings_total} />
+        <View style={styles.centerRowMain}>
+          <View style={styles.centerInfoBlock}>
+            <Text style={styles.centerName} numberOfLines={1}>
+              {center.name}
+            </Text>
 
-            {center.distance !== undefined && (
-              <>
-                <Text style={styles.dotSeparator}>•</Text>
-                <Text style={styles.distanceText}>
-                  {center.distance < 1
-                    ? `${Math.round(center.distance * 1000)} m`
-                    : `${center.distance.toFixed(1)} km`}
-                </Text>
-              </>
-            )}
+            <Text style={styles.centerAddress} numberOfLines={2}>
+              {center.address}
+            </Text>
 
-            {center.open_now !== null && (
-              <>
-                <Text style={styles.dotSeparator}>•</Text>
-                <View style={[styles.statusBadge, center.open_now ? styles.openBadge : styles.closedBadge]}>
-                  <Text style={[styles.statusText, center.open_now ? styles.openText : styles.closedText]}>
-                    {center.open_now ? "Open" : "Closed"}
+            <View style={styles.centerMeta}>
+              <RatingBadge
+                rating={center.rating}
+                total={center.user_ratings_total}
+              />
+
+              {center.distance !== undefined && (
+                <>
+                  <Text style={styles.dotSeparator}>•</Text>
+                  <Text style={styles.distanceText}>
+                    {center.distance < 1
+                      ? `${Math.round(center.distance * 1000)} m`
+                      : `${center.distance.toFixed(1)} km`}
                   </Text>
-                </View>
-              </>
-            )}
+                </>
+              )}
+
+              {center.open_now !== null && (
+                <>
+                  <Text style={styles.dotSeparator}>•</Text>
+                  <View
+                    style={[
+                      styles.openChip,
+                      center.open_now ? styles.openChipBg : styles.closedChipBg,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.openChipText,
+                        center.open_now ? styles.openText : styles.closedText,
+                      ]}
+                    >
+                      {center.open_now ? "Open" : "Closed"}
+                    </Text>
+                  </View>
+                </>
+              )}
+            </View>
           </View>
+
+          <TouchableOpacity
+            style={styles.directionBtn}
+            onPress={() => openInMaps(center)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Navigation size={22} color={COLORS.primary} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity style={styles.directionBtn} onPress={() => openInMaps(center)}>
-          <Navigation size={18} color={COLORS.primary} />
-        </TouchableOpacity>
       </TouchableOpacity>
     );
   };
 
-  // ─── Render ───────────────────────────────────────────
-
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={["top"]}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+        <StatusBar
+          barStyle="dark-content"
+          backgroundColor={COLORS.background}
+        />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>Finding service centers nearby...</Text>
+          <ActivityIndicator size="large" color="#F87171" />
+          <Text style={styles.loadingText}>
+            Finding service centers nearby...
+          </Text>
           <Text style={styles.loadingSubtext}>
             Searching for {brand} {product} service centers
           </Text>
@@ -356,16 +474,23 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
   if (error) {
     return (
       <SafeAreaView style={styles.container} edges={["top"]}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+        <StatusBar
+          barStyle="dark-content"
+          backgroundColor={COLORS.background}
+        />
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            style={styles.backBtn}
+          >
             <ChevronLeft size={22} color={COLORS.text} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Service Centers</Text>
           <View style={{ width: 40 }} />
         </View>
+
         <View style={styles.errorContainer}>
-          <MapPin size={48} color={COLORS.textTertiary} />
+          <MapPin size={48} color="#7A8DA5" />
           <Text style={styles.errorTitle}>Could not load results</Text>
           <Text style={styles.errorText}>{error}</Text>
         </View>
@@ -373,52 +498,18 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
     );
   }
 
-  // ─── Compute initial map region ───────────────────────
-  const mapRegion: Region | undefined = userLat && userLng ? {
-    latitude: userLat,
-    longitude: userLng,
-    latitudeDelta: 0.08,
-    longitudeDelta: 0.08,
-  } : undefined;
-
-  // ─── Zoom helpers ──────────────────────────────────────
-  const handleZoom = (direction: "in" | "out") => {
-    const region = currentRegion || mapRegion;
-    if (!region) return;
-    const factor = direction === "in" ? 0.5 : 2;
-    const newRegion: Region = {
-      ...region,
-      latitudeDelta: region.latitudeDelta * factor,
-      longitudeDelta: region.longitudeDelta * factor,
-    };
-    mapRef.current?.animateToRegion(newRegion, 300);
-    setCurrentRegion(newRegion);
-  };
-
-  // ─── Open full map in Google Maps app ─────────────────
-  const openMapInGoogleMaps = () => {
-    const region = currentRegion || mapRegion;
-    if (!region) return;
-    const url = Platform.select({
-      ios: `comgooglemaps://?center=${region.latitude},${region.longitude}&zoom=14`,
-      android: `geo:${region.latitude},${region.longitude}?z=14`,
-      default: `https://www.google.com/maps/@${region.latitude},${region.longitude},14z`,
-    });
-    Linking.openURL(url).catch(() => {
-      // Fallback to web if app isn't installed
-      Linking.openURL(`https://www.google.com/maps/@${region.latitude},${region.longitude},14z`);
-    });
-  };
-
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
 
-      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+        >
           <ChevronLeft size={22} color={COLORS.text} />
         </TouchableOpacity>
+
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>Service Centers</Text>
           <Text style={styles.headerSubtitle}>
@@ -427,10 +518,14 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         </View>
       </View>
 
-      {/* ── Map Preview ────────────────────────────── */}
       {mapRegion && (
         <View style={styles.mapWrapper}>
-          <View style={styles.mapContainer}>
+          <View
+            style={[
+              styles.mapContainer,
+              isMapExpanded && styles.mapContainerExpanded,
+            ]}
+          >
             <MapView
               ref={mapRef}
               provider={PROVIDER_GOOGLE}
@@ -440,25 +535,32 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
               showsMyLocationButton={false}
               onRegionChangeComplete={(region) => setCurrentRegion(region)}
             >
-              {centers.map((center) => (
-                <Marker
-                  key={center.place_id}
-                  coordinate={{ latitude: center.lat, longitude: center.lng }}
-                  title={center.name}
-                  description={center.address}
-                  pinColor={selected?.place_id === center.place_id ? COLORS.primary : "#E63946"}
-                  onPress={() => handleSelectCenter(center, true)}
-                />
-              ))}
+              {renderMapMarkers()}
             </MapView>
 
-            {/* Zoom controls */}
+            <TouchableOpacity
+              style={styles.expandMapBtn}
+              onPress={() => setIsMapExpanded((prev) => !prev)}
+              activeOpacity={0.85}
+            >
+              <Maximize2 size={14} color={COLORS.white} />
+              <Text style={styles.expandMapText}>
+                {isMapExpanded ? "Collapse map" : "Expand map"}
+              </Text>
+            </TouchableOpacity>
+
             <View style={styles.mapControls}>
-              <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("in")}>
+              <TouchableOpacity
+                style={styles.mapControlBtn}
+                onPress={() => handleZoom("in")}
+              >
                 <Plus size={18} color={COLORS.text} />
               </TouchableOpacity>
               <View style={styles.mapControlDivider} />
-              <TouchableOpacity style={styles.mapControlBtn} onPress={() => handleZoom("out")}>
+              <TouchableOpacity
+                style={styles.mapControlBtn}
+                onPress={() => handleZoom("out")}
+              >
                 <Minus size={18} color={COLORS.text} />
               </TouchableOpacity>
             </View>
@@ -466,28 +568,42 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         </View>
       )}
 
-      {/* Centers List */}
       <FlatList
         ref={listRef}
-        data={centers}
+        data={visibleCenters}
         keyExtractor={(item) => item.place_id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <MapPin size={48} color={COLORS.textTertiary} />
+            <MapPin size={48} color="#7A8DA5" />
             <Text style={styles.emptyTitle}>No service centers found</Text>
             <Text style={styles.emptyText}>
               Try searching in a larger area or with different keywords.
             </Text>
           </View>
         }
-        renderItem={({ item }) => <CenterCard center={item} />}
-        ListFooterComponent={<View style={{ height: 20 }} />}
+        renderItem={({ item }) => <CenterRow center={item} />}
+        ListFooterComponent={
+          <View style={styles.listFooterWrap}>
+            {hasMoreCenters && (
+              <TouchableOpacity
+                style={styles.findMoreBtn}
+                onPress={() =>
+                  setVisibleCount((prev) =>
+                    Math.min(prev + PLACES_BATCH_SIZE, centers.length),
+                  )
+                }
+              >
+                <Text style={styles.findMoreBtnText}>Find more places</Text>
+              </TouchableOpacity>
+            )}
+            <View style={{ height: 20 }} />
+          </View>
+        }
       />
 
-      {/* Backdrop to dismiss detail card when tapping outside */}
-      {(selected && (details || detailsLoading)) && (
+      {selected && (details || detailsLoading) && (
         <TouchableOpacity
           style={styles.detailBackdrop}
           activeOpacity={1}
@@ -495,16 +611,18 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
         />
       )}
 
-      {/* Detail Card — swipe down anywhere on the card to dismiss */}
       {selected && details && (
         <Animated.View
-          style={[styles.detailCard, { transform: [{ translateY: cardTranslateY }] }]}
+          style={[
+            styles.detailCard,
+            { transform: [{ translateY: cardTranslateY }] },
+          ]}
           {...panResponder.panHandlers}
         >
-          {/* Visual drag handle pill */}
           <View style={styles.detailCardHeader}>
             <View style={styles.detailHandle} />
           </View>
+
           <Text style={styles.detailName}>{details.name}</Text>
           <Text style={styles.detailAddress}>{details.address}</Text>
 
@@ -518,15 +636,17 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
                 <Text style={styles.detailActionText}>Call</Text>
               </TouchableOpacity>
             )}
+
             {details.website && (
               <TouchableOpacity
                 style={styles.detailActionBtn}
-                onPress={() => Linking.openURL(details.website!)}
+                onPress={() => Linking.openURL(details.website || "")}
               >
                 <Globe size={18} color={COLORS.primary} />
                 <Text style={styles.detailActionText}>Website</Text>
               </TouchableOpacity>
             )}
+
             <TouchableOpacity
               style={styles.detailActionBtn}
               onPress={() => openInMaps(selected)}
@@ -534,10 +654,11 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
               <Navigation size={18} color={COLORS.primary} />
               <Text style={styles.detailActionText}>Directions</Text>
             </TouchableOpacity>
+
             {details.maps_url && (
               <TouchableOpacity
                 style={styles.detailActionBtn}
-                onPress={() => Linking.openURL(details.maps_url!)}
+                onPress={() => Linking.openURL(details.maps_url || "")}
               >
                 <ExternalLink size={18} color={COLORS.primary} />
                 <Text style={styles.detailActionText}>Google Maps</Text>
@@ -560,8 +681,11 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
                 <Clock size={16} color={COLORS.textSecondary} />
                 <Text style={styles.detailRowText}>Hours</Text>
               </View>
+
               {details.hours.map((h, i) => (
-                <Text key={i} style={styles.hourText}>{h}</Text>
+                <Text key={i} style={styles.hourText}>
+                  {h}
+                </Text>
               ))}
             </View>
           )}
@@ -570,14 +694,15 @@ export const ServiceCenterMapScreen = ({ navigation, route }: any) => {
 
       {selected && detailsLoading && (
         <View style={styles.detailCard}>
-          <ActivityIndicator color={COLORS.primary} style={{ marginVertical: SPACING.m }} />
+          <ActivityIndicator
+            color={COLORS.primary}
+            style={{ marginVertical: SPACING.m }}
+          />
         </View>
       )}
     </SafeAreaView>
   );
 };
-
-// ─── Styles ─────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   container: {
@@ -614,8 +739,22 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-
-  // Map
+  listFooterWrap: {
+    paddingTop: SPACING.m,
+  },
+  findMoreBtn: {
+    alignSelf: "center",
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    ...SHADOW.sm,
+  },
+  findMoreBtnText: {
+    color: COLORS.white,
+    fontSize: 14,
+    fontWeight: "700",
+  },
   mapWrapper: {
     paddingHorizontal: SPACING.l,
     paddingTop: SPACING.m,
@@ -625,7 +764,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   mapContainer: {
-    height: 200,
+    height: 190,
     width: "100%",
     borderRadius: RADIUS.l,
     overflow: "hidden",
@@ -635,16 +774,30 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     ...SHADOW.md,
   },
+  mapContainerExpanded: {
+    height: 300,
+  },
   map: {
     flex: 1,
   },
-  // tap overlay — sits on top of the map but below zoom controls
-  // so that tapping blank map areas triggers openMapInGoogleMaps
-  mapTapOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 1,
+  expandMapBtn: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.68)",
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    zIndex: 12,
   },
-  // Zoom control pill
+  expandMapText: {
+    marginLeft: 6,
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.white,
+  },
   mapControls: {
     position: "absolute",
     right: 12,
@@ -652,7 +805,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     borderRadius: RADIUS.m,
     overflow: "hidden",
-    zIndex: 10,
+    zIndex: 12,
     ...SHADOW.md,
   },
   mapControlBtn: {
@@ -666,27 +819,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
     marginHorizontal: 6,
   },
-  // Open in Maps badge
-  openInMapsBtn: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(0,0,0,0.65)",
-    borderRadius: RADIUS.full,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    zIndex: 10,
-  },
-  openInMapsText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.white,
-  },
-
-  // Loading
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -704,8 +836,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 4,
   },
-
-  // Error
   errorContainer: {
     flex: 1,
     justifyContent: "center",
@@ -725,8 +855,6 @@ const styles = StyleSheet.create({
     marginTop: SPACING.s,
     lineHeight: 20,
   },
-
-  // Empty
   emptyContainer: {
     alignItems: "center",
     paddingVertical: SPACING.xxl,
@@ -743,111 +871,106 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: SPACING.s,
   },
-
-  // Center Card
-  centerCard: {
+  centerRow: {
+    backgroundColor: COLORS.background,
+    paddingVertical: SPACING.m,
+    paddingHorizontal: SPACING.s,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  centerRowSelected: {
+    backgroundColor: COLORS.primaryLight,
+  },
+  centerRowMain: {
     flexDirection: "row",
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.l,
-    padding: SPACING.m,
-    marginBottom: SPACING.m,
-    ...SHADOW.sm,
     alignItems: "center",
   },
-  centerCardSelected: {
-    borderWidth: 2,
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primaryLight,
-  },
-  centerCardIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.primaryLight,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: SPACING.m,
-  },
-  centerCardContent: {
+  centerInfoBlock: {
     flex: 1,
+    marginRight: SPACING.s,
   },
   centerName: {
-    fontSize: 15,
+    flex: 1,
+    fontSize: 17,
     fontWeight: "700",
     color: COLORS.text,
-    marginBottom: 2,
+    marginBottom: 4,
   },
   centerAddress: {
-    fontSize: 12,
+    fontSize: 13,
     color: COLORS.textSecondary,
-    lineHeight: 18,
-    marginBottom: 4,
+    lineHeight: 20,
+    marginBottom: 6,
   },
   centerMeta: {
     flexDirection: "row",
     alignItems: "center",
-    gap: SPACING.s,
+    flexWrap: "wrap",
   },
   ratingBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
   },
   ratingText: {
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: "600",
     color: COLORS.text,
+    marginLeft: 4,
   },
   ratingCount: {
-    fontSize: 11,
-    color: COLORS.textTertiary,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginLeft: 6,
   },
   dotSeparator: {
     fontSize: 14,
     color: COLORS.textTertiary,
+    marginHorizontal: 6,
   },
   distanceText: {
     fontSize: 13,
     color: COLORS.textSecondary,
     fontWeight: "500",
   },
-  statusBadge: {
-    paddingHorizontal: 8,
+  openChip: {
+    paddingHorizontal: 10,
     paddingVertical: 2,
     borderRadius: RADIUS.full,
   },
-  openBadge: {
-    backgroundColor: COLORS.successLight,
+  openChipBg: {
+    backgroundColor: "#E9F8EE",
   },
-  closedBadge: {
-    backgroundColor: COLORS.dangerLight,
+  closedChipBg: {
+    backgroundColor: "#FEEDEE",
   },
-  statusText: {
-    fontSize: 11,
-    fontWeight: "600",
+  openChipText: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   openText: {
-    color: COLORS.success,
+    color: "#4ADE80",
   },
   closedText: {
-    color: COLORS.danger,
+    color: "#F87171",
   },
   directionBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: COLORS.primaryLight,
-    justifyContent: "center",
+    backgroundColor: "#EEF4FF",
     alignItems: "center",
-    marginLeft: SPACING.s,
+    justifyContent: "center",
   },
-
-  // Detail Card (bottom)
+  detailBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+  },
   detailCard: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
+    zIndex: 22,
     backgroundColor: COLORS.card,
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
@@ -862,13 +985,20 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 10,
   },
+  detailCardHeader: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 12,
+    paddingBottom: 16,
+    marginHorizontal: -SPACING.l,
+    paddingHorizontal: SPACING.l,
+  },
   detailHandle: {
     width: 40,
     height: 4,
     borderRadius: 2,
     backgroundColor: COLORS.border,
     alignSelf: "center",
-    marginBottom: SPACING.m,
   },
   detailName: {
     fontSize: 18,
@@ -884,7 +1014,6 @@ const styles = StyleSheet.create({
   },
   detailActions: {
     flexDirection: "row",
-    gap: SPACING.s,
     marginBottom: SPACING.m,
   },
   detailActionBtn: {
@@ -892,23 +1021,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
     paddingVertical: 10,
     borderRadius: RADIUS.m,
     backgroundColor: COLORS.primaryLight,
+    marginRight: 6,
   },
   detailActionText: {
     fontSize: 12,
     fontWeight: "600",
     color: COLORS.primary,
+    marginLeft: 6,
   },
   detailRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
     marginBottom: 4,
   },
   detailRowText: {
+    marginLeft: 6,
     fontSize: 14,
     color: COLORS.text,
     fontWeight: "500",
@@ -921,38 +1051,5 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginLeft: 22,
     lineHeight: 20,
-  },
-
-  // Dismiss backdrop behind the detail card
-  detailBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 8,
-  },
-
-  // Detail card header row - large grab zone for swipe dismiss
-  detailCardHeader: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingTop: 12,
-    paddingBottom: 16,
-    marginHorizontal: -SPACING.l, // stretch edge-to-edge
-    paddingHorizontal: SPACING.l,
-  },
-  detailCloseBtn: {
-    position: "absolute",
-    right: 0,
-    top: -4,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.surface,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  detailCloseBtnText: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    fontWeight: "600",
-    lineHeight: 16,
   },
 });
