@@ -53,6 +53,7 @@ export const EditProductScreen = ({ navigation, route }: any) => {
   const [years, setYears] = useState("0");
   const [months, setMonths] = useState("0");
   const [expiryDate, setExpiryDate] = useState(new Date());
+  const [initialExpiryDate, setInitialExpiryDate] = useState<string | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showExpiryPicker, setShowExpiryPicker] = useState(false);
 
@@ -73,6 +74,7 @@ export const EditProductScreen = ({ navigation, route }: any) => {
       if (data.expiry_date) {
         const expDate = parseISO(data.expiry_date);
         setExpiryDate(expDate);
+        setInitialExpiryDate(expDate.toISOString());
 
         // Calculate years/months for display
         const purDate = parseISO(data.purchase_date);
@@ -84,7 +86,9 @@ export const EditProductScreen = ({ navigation, route }: any) => {
         setMonths((totalMonths % 12).toString());
       } else {
         const purDate = parseISO(data.purchase_date);
-        setExpiryDate(addMonths(purDate, data.warranty_duration));
+        const expDate = addMonths(purDate, data.warranty_duration);
+        setExpiryDate(expDate);
+        setInitialExpiryDate(expDate.toISOString());
         setYears(Math.floor(data.warranty_duration / 12).toString());
         setMonths((data.warranty_duration % 12).toString());
       }
@@ -283,19 +287,24 @@ export const EditProductScreen = ({ navigation, route }: any) => {
         }
       );
 
-      // Reschedule notification
-      await notificationService.scheduleWarrantyNotifications(
-        name.trim(),
-        finalExpiryDate.toISOString(),
-        productId
-      );
+      // Only reschedule notifications and trigger immediate email if the expiry date changed
+      const dateHasChanged = initialExpiryDate !== finalExpiryDate.toISOString();
 
-      // ─── Immediate Email Catch-up ────────────────────────
-      try {
-        const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
-        await fetch(`${BACKEND_URL}/api/cron/check-single/${productId}`);
-      } catch (e) {
-        console.warn("Could not trigger immediate email check:", e);
+      if (dateHasChanged) {
+        // Reschedule notification
+        await notificationService.scheduleWarrantyNotifications(
+          name.trim(),
+          finalExpiryDate.toISOString(),
+          productId
+        );
+
+        // ─── Immediate Email Catch-up ────────────────────────
+        try {
+          const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
+          await fetch(`${BACKEND_URL}/api/cron/check-single/${productId}`);
+        } catch (e) {
+          console.warn("Could not trigger immediate email check:", e);
+        }
       }
 
       Alert.alert("Success", "Product updated successfully!");
